@@ -40,7 +40,7 @@
         }
     })();
     </script>
-    <title id="app-title">记一笔 v5.2.0</title>
+    <title id="app-title">记一笔 v5.3.0</title>
     <!-- PWA -->
     <link rel="manifest" href="manifest.json">
     <meta name="mobile-web-app-capable" content="yes">
@@ -210,7 +210,7 @@
         </div>
     </div>
     <div style="position:absolute;bottom:16px;left:0;right:0;text-align:center;pointer-events:none;">
-        <span class="text-muted" style="font-size:0.7rem;" id="sidebar-version">version 5.2.0</span>
+        <span class="text-muted" style="font-size:0.7rem;" id="sidebar-version">version 5.3.0</span>
     </div>
 </div>
 <div id="app-wrapper" class="d-none">
@@ -1048,11 +1048,12 @@
                     </div>
                     <div class="card-body">
                         <p class="text-muted small mb-2">
-                            云端每日保留最近 30 份、每周保留最近 12 份表格副本，内容与线上一致，可直接在 Google 表格中打开，也可在这里对比或恢复。
+                            云端每日保留最近 30 份、每周保留最近 12 份表格副本，内容与线上一致，可直接在 Google 表格中打开，也可在这里对比或恢复。从备份恢复前，本机会自动留一份当前数据的加密快照（只保留最近一份），恢复错了可以在下面撤销。
                         </p>
                         <button class="btn btn-outline-secondary btn-sm w-100 mb-2" onclick="loadBackupList()">
                             <i class="bi bi-arrow-clockwise"></i> 读取备份列表
                         </button>
+                        <div id="restore-snapshot-box"></div>
                         <div id="backup-list-container" class="mt-1" style="max-height:220px;overflow-y:auto;font-size:0.85rem;"></div>
                     </div>
                 </div>
@@ -1146,7 +1147,7 @@
                 <div class="card shadow-sm">
                     <div class="card-body text-center py-4">
                         <h5>记一笔</h5>
-                        <p class="text-muted small">版本 <span id="settings-version">v5.2.0</span></p>
+                        <p class="text-muted small">版本 <span id="settings-version">v5.3.0</span></p>
                         <p class="text-muted small mb-0">个人财务记账 PWA 应用</p>
                     </div>
                 </div>
