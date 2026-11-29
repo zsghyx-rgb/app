@@ -121,7 +121,7 @@ html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left { flex: 1
 html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left .desc-suggest-wrap { position: static; }
 html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left #desc-collapse-wrap { background: transparent; margin: 0; height: 46px; padding: 0 10px; }
 html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left #desc-collapse-wrap .tm-row-chevron { display: none; }
-html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left .tm-meta-input { font-size: 0.9rem; }
+html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left .tm-meta-input { font-size: 16px; }   /* ≥16px：iOS 聚焦不会自动放大页面 */
 html[data-trans-layout="compact"] #editTransactionModal #edit-transaction-form.split-mode #tmc-memo-wrap { display: none; }
 html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-right {
     flex: none; display: flex; align-items: center; margin-left: 4px; padding-left: 10px;
@@ -144,15 +144,52 @@ html[data-trans-layout="compact"] #editTransactionModal .amount-keypad { padding
 /* 只读查看：胶囊不可点（附件胶囊除外，能打开预览） */
 html[data-trans-layout="compact"] #editTransactionModal .trans-modal-v2.view-only .tmc-pill:not(#tmc-att-pill) { pointer-events: none; }
 
-/* ── 系统键盘：和经典布局一样用原生滚动，不用 JS 估算任何高度 ──
-   弹窗主体 .modal-body 本来就是可滚动容器（css/40）。紧凑布局只要让内容“可以比主体高”，浏览器 / iOS 聚焦输入框时
-   就会像经典布局那样自动把它滚到键盘上方（键盘、悬浮条等细节都由系统处理）：
-   1) 分类区（.trans-scroll-area）设了最小高度，不会被压成 0；没有键盘时表单撑满主体，胶囊行 / 备注行仍贴底；
-   2) 点备注 / 标签（数字键盘临时收起）时，主体底部多出一屏高的滚动空间，js/61 再把输入框滚到主体顶部（scrollIntoView）：
-   只靠浏览器默认的“滚到键盘上沿”不够，iOS 26 键盘上方的悬浮条不算进可视区，输入框会落在悬浮条后面；
-   滚到主体顶部则一定在键盘和悬浮条上方，不需要知道它们多高。 */
-html[data-trans-layout="compact"] #editTransactionModal #edit-transaction-form { flex: 1 0 auto; }
-html[data-trans-layout="compact"] #editTransactionModal #edit-transaction-form .trans-scroll-area { min-height: 220px; }
-html[data-trans-layout="compact"] #editTransactionModal .modal-body::after { content: ""; flex: none; height: 0; }
-html[data-trans-layout="compact"] #editTransactionModal:has(#edit-trans-desc:focus) .modal-body::after,
-html[data-trans-layout="compact"] #editTransactionModal:has(#edit-trans-tags:focus) .modal-body::after { height: 100dvh; }
+/* ── 系统键盘：输入条悬浮在“可视区底部”，紧贴系统键盘上沿（5.2.2 起） ──
+   点备注 / 标签（或系统键盘模式下的金额）时，js/61 给弹窗加上 .tmc-typing，并把“键盘顶部到屏幕底部的距离”写进 --tmc-kbb
+   （= 布局视口高度 − (visualViewport.offsetTop + visualViewport.height)，iOS 把页面顶起时也会随 scroll 事件更新）。
+   备注行（含金额）/ 标签行在这期间改成 position: fixed 的悬浮输入条，贴在 bottom: --tmc-kbb 处：
+   1) 弹窗本身不再缩放 / 位移，分类区不会被压矮，输入条直接盖在分类图标上；
+   2) 数字键盘此时已被临时收起（_padTempHidden），输入条下面就是系统键盘；
+   3) 联想列表 / “相似备注推荐分类”提示从输入条上方向上弹出；
+   4) 标签输入时：只显示标签条（备注条临时隐藏），标签历史列表从它上方完整弹出。
+   --tmc-kb-gap：输入条与键盘之间的额外间距，默认 0 = 紧贴；iOS 26 键盘上方的悬浮条若挡住输入条，改大（如 44px）。 */
+html[data-trans-layout="compact"] #editTransactionModal {
+    --tmc-bar-pad: 6px;      /* 输入条上下内边距 */
+}
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing #tmc-memo-wrap,
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing-tags #tmc-tagrow {
+    position: fixed; left: 0; right: 0; z-index: 1056; box-sizing: border-box; margin: 0;
+    padding: var(--tmc-bar-pad) 12px;
+    background: var(--bs-body-bg); border-top: 1px solid var(--bs-border-color);
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.08);
+}
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing #tmc-memo-wrap {
+    bottom: calc(var(--tmc-kbb, 0px) + var(--tmc-kb-gap, 0px));
+}
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing-tags #tmc-tagrow {
+    bottom: calc(var(--tmc-kbb, 0px) + var(--tmc-kb-gap, 0px));
+}
+/* 标签输入时只留标签条：备注条（含金额）临时隐藏，免得叠在标签条上面挡住向上弹出的标签历史列表；输入完自动回来 */
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing-tags #tmc-memo-wrap { display: none; }
+/* 输入条内的输入框保持 16px 以上：iOS 对小于 16px 的输入框聚焦时会自动放大页面（见 css/40 .tm-meta-input） */
+
+/* 联想列表向上弹出（备注：相对备注行；标签：相对标签输入框），盖在分类图标 / 文字之上 */
+html[data-trans-layout="compact"] #editTransactionModal .tmc-memo-left .desc-suggest-list {
+    top: auto; bottom: calc(100% + 10px);
+    max-height: min(224px, calc(100dvh - var(--tmc-kbb, 0px) - 160px));
+}
+html[data-trans-layout="compact"] #editTransactionModal .tmc-tagrow .tag-suggest-list {
+    top: auto; bottom: calc(100% + 16px); left: -30px; width: calc(100% + 30px);
+    max-height: min(200px, calc(100dvh - var(--tmc-kbb, 0px) - 220px));
+    border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+html[data-trans-layout="compact"] #editTransactionModal .tmc-tagrow .tag-suggest-list li a { padding: 9px 14px; font-size: 0.92rem; }
+/* “相似备注推荐分类”提示：输入时悬浮在备注条正上方（不撑高布局），实底色，盖住下面的分类 */
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing #tmc-hint {
+    position: absolute; left: 12px; right: 12px; bottom: calc(100% + 4px); z-index: 1056;
+}
+html[data-trans-layout="compact"] #editTransactionModal.tmc-typing #tmc-hint #edit-trans-desc-hint {
+    margin: 0 !important; padding: 6px 10px !important; border-radius: 10px !important;
+    background: linear-gradient(rgba(var(--bs-primary-rgb), 0.10), rgba(var(--bs-primary-rgb), 0.10)), var(--bs-body-bg) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}

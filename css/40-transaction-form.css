@@ -664,7 +664,7 @@
 .tm-row-label-static { font-size: 0.82rem; color: var(--bs-body-color); flex-shrink: 0; }
 .tm-desc-input {
     flex: 1; border: none; background: transparent; outline: none;
-    text-align: right; font-size: 0.82rem; color: var(--bs-body-color); min-width: 0;
+    text-align: right; font-size: 16px; color: var(--bs-body-color); min-width: 0;
 }
 .tm-desc-input::placeholder { color: var(--bs-secondary-color); }
 
@@ -693,7 +693,7 @@
 }
 .tm-meta-input {
     flex: 1; min-width: 0; border: none; background: transparent; outline: none;
-    font-size: 0.82rem; color: var(--bs-body-color);
+    font-size: 16px; color: var(--bs-body-color);
 }
 .tm-meta-input::placeholder { color: var(--bs-secondary-color); }
 .tm-meta-tag-icon { color: var(--bs-secondary-color); font-size: 0.82rem; flex-shrink: 0; }
