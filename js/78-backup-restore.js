@@ -1,8 +1,96 @@
 // @file js/78-backup-restore.js
-// 云端备份列表、备份与当前数据对比、从备份恢复。
+// 云端备份列表、备份与当前数据对比、从备份恢复、恢复前的本机快照（可撤销）。
+
+// ── 恢复前的本机快照 ──────────────────────────────────────────
+// 为什么需要：恢复会用备份“完全覆盖”本机和云端。云端 restoreAll 虽然会留一份 records_before_restore_* 的表格副本，
+// 但那份不在备份列表里（listBackups 只列 daily / weekly），App 里找不到；而且本机还没同步到云端的修改根本不在任何云端副本里。
+// 做法：恢复前把当前内存数据（含未同步修改）用数据密码加密存一份到 localStorage，只保留最近一份；
+//      在“云端备份”里可以对比、撤销（撤销 = 再做一次恢复，所以撤销前也会再留一份快照，可以来回切换）。
+const RESTORE_SNAPSHOT_KEY = 'APP_pre_restore_snapshot';
+const RESTORE_SNAPSHOT_FILE = '__snapshot__';   // restoreFromBackup 的 fileName 取这个值 = 从本机快照恢复
+
+function getRestoreSnapshotMeta() {
+    try {
+        const r = JSON.parse(localStorage.getItem(RESTORE_SNAPSHOT_KEY) || 'null');
+        return (r && r.enc) ? { at: r.at, reason: r.reason, txCount: r.txCount, accCount: r.accCount } : null;
+    } catch (_) { return null; }
+}
+function clearRestoreSnapshot() { try { localStorage.removeItem(RESTORE_SNAPSHOT_KEY); } catch (_) {} }
+
+/** 把当前内存数据加密存成快照。返回 true = 已保存（或没有数据可存）；false = 保存失败（多半是浏览器存储空间不足）。 */
+function saveRestoreSnapshot(reason) {
+    if (!inMemoryLoadedData) return true;
+    let str;
+    try {
+        const sum = summarizeData(inMemoryLoadedData);
+        str = JSON.stringify({ v: 1, at: Date.now(), reason: reason || 'restore', txCount: sum.txCount, accCount: sum.accCount, enc: incEnc(inMemoryLoadedData) });
+    } catch (e) { console.warn('[snapshot] 生成失败', e); return false; }
+    let old = null;
+    try { old = localStorage.getItem(RESTORE_SNAPSHOT_KEY); } catch (_) {}
+    try { localStorage.setItem(RESTORE_SNAPSHOT_KEY, str); return true; } catch (_) {}
+    // 空间不够：先扔掉旧快照腾地方再试；还不行就把旧快照放回去（它原来放得下），保证“要么新的、要么旧的”
+    try { localStorage.removeItem(RESTORE_SNAPSHOT_KEY); localStorage.setItem(RESTORE_SNAPSHOT_KEY, str); return true; }
+    catch (e) {
+        console.warn('[snapshot] 保存失败', e);
+        try { if (old) localStorage.setItem(RESTORE_SNAPSHOT_KEY, old); } catch (_) {}
+        return false;
+    }
+}
+
+/** 读出快照：没有 → null；解不开（改过数据密码等）→ { meta, error }；正常 → { meta, data } */
+function readRestoreSnapshot(pw) {
+    let rec = null;
+    try { rec = JSON.parse(localStorage.getItem(RESTORE_SNAPSHOT_KEY) || 'null'); } catch (_) {}
+    if (!rec || !rec.enc) return null;
+    const meta = { at: rec.at, reason: rec.reason, txCount: rec.txCount, accCount: rec.accCount };
+    try { return { meta, data: incDec(rec.enc, pw) }; } catch (e) { return { meta, error: e }; }
+}
+
+/** 改数据密码后，把快照也换成新密码（换不了就丢弃，避免留下一份永远打不开的快照） */
+function migrateRestoreSnapshotPassword(oldPwd, newPwd) {
+    const snap = readRestoreSnapshot(oldPwd);
+    if (!snap) return;
+    if (snap.error) { clearRestoreSnapshot(); renderRestoreSnapshotRow(); return; }
+    try {
+        const rec = JSON.parse(localStorage.getItem(RESTORE_SNAPSHOT_KEY));
+        rec.enc = incEnc(snap.data, newPwd);
+        localStorage.setItem(RESTORE_SNAPSHOT_KEY, JSON.stringify(rec));
+    } catch (e) { clearRestoreSnapshot(); }
+    renderRestoreSnapshotRow();
+}
+
+function _fmtSnapDate(ts) {
+    const d = new Date(ts), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** “云端备份”卡片里显示快照（有才显示）；对比 / 丢弃 */
+function renderRestoreSnapshotRow() {
+    const box = (typeof $ === 'function') ? $('restore-snapshot-box') : null;
+    if (!box) return;
+    const m = getRestoreSnapshotMeta();
+    if (!m) { box.innerHTML = ''; return; }
+    const label = m.reason === 'undo' ? '撤销恢复前' : '从备份恢复前';
+    box.innerHTML = `
+        <div class="border rounded p-2 mb-2 d-flex align-items-center gap-2" style="background:var(--bs-warning-bg-subtle);">
+            <div class="flex-grow-1">
+                <div style="font-size:0.82rem;font-weight:500;"><i class="bi bi-clock-history"></i> ${label}的本机快照</div>
+                <div class="text-muted" style="font-size:0.75rem;">${_fmtSnapDate(m.at)} · ${m.txCount} 笔交易 · ${m.accCount} 个账户</div>
+            </div>
+            <button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="openSnapshotCompare()"><i class="bi bi-eye"></i> 对比</button>
+            <button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="discardRestoreSnapshot()" title="丢弃快照"><i class="bi bi-trash"></i></button>
+        </div>`;
+}
+
+async function discardRestoreSnapshot() {
+    if (!(await uiConfirm('丢弃恢复前的本机快照？丢弃后就不能再撤销那次恢复了。', { title: '丢弃快照', okText: '丢弃', danger: true }))) return;
+    clearRestoreSnapshot();
+    renderRestoreSnapshotRow();
+}
 
 // ── 云端备份浏览 ──────────────────────────────────────────────
 async function loadBackupList() {
+    renderRestoreSnapshotRow();
     const container = $('backup-list-container');
     if (!cloudConfigured()) {
         container.innerHTML = '<span class="text-danger small">未配置云端连接，无法读取备份。</span>';
@@ -39,22 +127,48 @@ async function loadBackupList() {
     }
 }
 
-async function openBackupCompare(fileName, dateStr) {
-    const titleEl = $('backup-drawer-title');
-    const body    = $('backup-drawer-body');
-    const backdrop = $('backup-drawer-backdrop');
-    const drawer   = $('backup-drawer');
-
-    titleEl.textContent = `备份对比 · ${dateStr}`;
-    body.innerHTML = '<div class="text-center text-muted py-4"><i class="bi bi-hourglass-split"></i> 加载备份中…</div>';
+/** 打开底部抽屉并显示“加载中”（备份对比和快照对比共用） */
+function _openBackupDrawerLoading(title, loadingText) {
+    $('backup-drawer-title').textContent = title;
+    $('backup-drawer-body').innerHTML = `<div class="text-center text-muted py-4"><i class="bi bi-hourglass-split"></i> ${loadingText || '加载备份中…'}</div>`;
+    const backdrop = $('backup-drawer-backdrop'), drawer = $('backup-drawer');
     backdrop.style.opacity = '1'; backdrop.style.pointerEvents = 'auto';
     drawer.style.transform = 'translateY(0)';
     document.body.style.overflow = 'hidden';
+}
 
+async function openBackupCompare(fileName, dateStr) {
+    _openBackupDrawerLoading(`备份对比 · ${dateStr}`);
     try {
         const backupRows = await incReadBackupRows(fileName);
         const backupData = incAssemble(backupRows, userPassword).data;
+        _renderBackupCompare(backupData, dateStr, { fileName, rows: backupRows });
+    } catch(e) {
+        $('backup-drawer-body').innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+    }
+}
 
+/** 对比“恢复前的本机快照”和当前数据，并可撤销恢复 */
+function openSnapshotCompare() {
+    const snap = readRestoreSnapshot();
+    if (!snap) { renderRestoreSnapshotRow(); return; }
+    const dateStr = _fmtSnapDate(snap.meta.at);
+    _openBackupDrawerLoading(`快照对比 · ${dateStr}`, '读取快照中…');
+    if (snap.error) {
+        $('backup-drawer-body').innerHTML = '<div class="alert alert-danger">快照无法解密（可能改过数据密码），已丢弃。</div>';
+        clearRestoreSnapshot(); renderRestoreSnapshotRow();
+        return;
+    }
+    _renderBackupCompare(snap.data, dateStr, { snapshot: true });
+}
+
+/** 渲染“备份 / 快照 与 当前数据”的对比，并准备好恢复按钮。opt = { fileName, rows }（云端备份）或 { snapshot: true }（本机快照） */
+function _renderBackupCompare(backupData, dateStr, opt) {
+    const body = $('backup-drawer-body');
+    const isSnap = !!opt.snapshot;
+    const bk = isSnap ? '快照' : '备份';
+    const backupRows = opt.rows || [];
+    try {
         // 备份表格的原始行数：用于解释“文件很大，但有效交易很少”
         const rawStat = { total: backupRows.length, deleted: 0, meta: 0, unknown: 0, live: 0 };
         backupRows.forEach(r => {
@@ -173,7 +287,7 @@ async function openBackupCompare(fileName, dateStr) {
         <div class="row g-3 mb-3">
             <div class="col-6">
                 <div class="card border-secondary h-100">
-                    <div class="card-header py-1 text-center small fw-bold" style="background:var(--app-surface-2);color:var(--app-text);">备份（${dateStr}）</div>
+                    <div class="card-header py-1 text-center small fw-bold" style="background:var(--app-surface-2);color:var(--app-text);">${bk}（${dateStr}）</div>
                     <div class="card-body py-2 text-center">
                         <div class="fs-4 fw-bold">${bak.txCount}</div>
                         <div class="text-muted small">笔交易</div>
@@ -193,17 +307,17 @@ async function openBackupCompare(fileName, dateStr) {
             </div>
         </div>
 
-        <div class="alert alert-secondary py-1 px-2 small mb-3">
+        ${opt.rows ? `<div class="alert alert-secondary py-1 px-2 small mb-3">
             <i class="bi bi-table"></i> 备份表格共 <strong>${rawStat.total}</strong> 行：
             账目记录（账户/交易/计划）<strong>${rawStat.live}</strong> 条、
             已删除标记 ${rawStat.deleted} 条、配置与排序 ${rawStat.meta} 行${rawStat.unknown ? `、无法识别 ${rawStat.unknown} 行` : ''}。
             <div class="text-muted mt-1">上面的“笔交易”只统计未删除、且能识别的记录；文件大小主要来自加密密文和删除墓碑，两者不是一回事。</div>
-        </div>
+        </div>` : ''}
 
         <div class="mb-3">
             <div class="fw-bold small mb-1">按用户对比</div>
             <table class="table table-sm table-bordered" style="font-size:0.82rem;">
-                <thead><tr><th>用户</th><th class="text-center">备份</th><th class="text-center">当前</th><th class="text-center">差异</th></tr></thead>
+                <thead><tr><th>用户</th><th class="text-center">${bk}</th><th class="text-center">当前</th><th class="text-center">差异</th></tr></thead>
                 <tbody>${userRowsHtml}</tbody>
             </table>
         </div>
@@ -214,14 +328,14 @@ async function openBackupCompare(fileName, dateStr) {
         </div>
 
         <div class="mb-3">
-            <div class="fw-bold small mb-2"><i class="bi bi-plus-circle text-success"></i> 当前新增交易（备份中没有）— ${diff.txOnlyInCurrent.length} 笔</div>
+            <div class="fw-bold small mb-2"><i class="bi bi-plus-circle text-success"></i> 当前新增交易（${bk}中没有）— ${diff.txOnlyInCurrent.length} 笔</div>
             ${diff.txOnlyInCurrent.length
                 ? txTable(diff.txOnlyInCurrent.map(t => txRow(t, '<span class="badge bg-success">新增</span>')).join(''))
                 : '<div class="text-muted small">无</div>'}
         </div>
 
         <div class="mb-3">
-            <div class="fw-bold small mb-2"><i class="bi bi-dash-circle text-danger"></i> 备份独有交易（当前已删除）— ${diff.txOnlyInBackup.length} 笔</div>
+            <div class="fw-bold small mb-2"><i class="bi bi-dash-circle text-danger"></i> ${bk}独有交易（当前已删除）— ${diff.txOnlyInBackup.length} 笔</div>
             ${diff.txOnlyInBackup.length
                 ? txTable(diff.txOnlyInBackup.map(t => txRow(t, '<span class="badge bg-danger">已删</span>')).join(''))
                 : '<div class="text-muted small">无</div>'}
@@ -232,12 +346,19 @@ async function openBackupCompare(fileName, dateStr) {
             ${txChangedHtml}
         </div>
 
-        <div class="alert alert-danger py-2 px-3 small mb-2">
-            <i class="bi bi-exclamation-triangle-fill"></i> 恢复将用此备份<strong>完全覆盖</strong>当前本机数据，操作不可撤销。建议先确认云端当前数据已同步。
+        ${isSnap ? `
+        <div class="alert alert-warning py-2 px-3 small mb-2">
+            <i class="bi bi-exclamation-triangle-fill"></i> 撤销恢复将用此快照<strong>完全覆盖</strong>本机和云端的当前数据。覆盖前会再留一份当前数据的快照，之后还能切回来。
         </div>
-        <button class="btn btn-danger w-100" onclick="restoreFromBackup('${fileName}','${dateStr}')">
+        <button class="btn btn-warning w-100" onclick="restoreFromBackup('${RESTORE_SNAPSHOT_FILE}','${dateStr}')">
+            <i class="bi bi-arrow-counterclockwise"></i> 撤销恢复，回到此快照
+        </button>` : `
+        <div class="alert alert-danger py-2 px-3 small mb-2">
+            <i class="bi bi-exclamation-triangle-fill"></i> 恢复将用此备份<strong>完全覆盖</strong>当前本机数据。恢复前会先在本机留一份当前数据的快照，恢复错了可以在“云端备份”里撤销。建议先确认云端当前数据已同步。
+        </div>
+        <button class="btn btn-danger w-100" onclick="restoreFromBackup('${opt.fileName}','${dateStr}')">
             <i class="bi bi-arrow-counterclockwise"></i> 从此备份恢复
-        </button>`;
+        </button>`}`;
 
         // 存备份数据供恢复用
         window._pendingRestoreData = backupData;
@@ -334,7 +455,7 @@ function diffBackupVsCurrent(backupData, currentData) {
 
 /** 把备份装进内存，并让界面数组和配置全局按备份重建。
  *  顺序不能错：先把备份当作内存真数据，再让全局数组按它重建，中间不能经过 saveUserData()——
- *  它会用当前界面数组和当前的分类/汇率/预算等全局把刚装入的备份覆盖掉（见 ARCHITECTURE.md）。 */
+ *  它会用当前界面数组和当前的分类/汇率/预算等全局把刚装入的备份覆盖掉（见 docs/architecture/state.md「内存 ↔ 界面数组对账与删除登记」）。 */
 function applyBackupLocally(backup) {
     // 统一把时间戳提到现在：让恢复的内容在各设备上都算“最新”，覆盖旧版本
     const now = Date.now();
@@ -357,9 +478,22 @@ function applyBackupLocally(backup) {
 
 async function restoreFromBackup(fileName, dateStr) {
     if (!window._pendingRestoreData) return;
-    if (!(await uiConfirm(`确认从备份「${dateStr}」恢复？\n\n恢复会用该备份完全覆盖本机和云端的当前数据，操作不可撤销。\n（云端会先自动留一份恢复前的安全副本）`, { title: '从备份恢复', okText: '确认恢复', danger: true }))) return;
+    const isSnap = fileName === RESTORE_SNAPSHOT_FILE;
+    const msg = isSnap
+        ? `确认撤销恢复，回到「${dateStr}」恢复前的本机快照？\n\n这会用快照完全覆盖本机和云端的当前数据。\n（覆盖前会再留一份当前数据的快照，之后还能切回来）`
+        : `确认从备份「${dateStr}」恢复？\n\n恢复会用该备份完全覆盖本机和云端的当前数据。\n（本机会先留一份当前数据的快照，可以撤销；云端也会自动留一份安全副本）`;
+    if (!(await uiConfirm(msg, { title: isSnap ? '撤销恢复' : '从备份恢复', okText: isSnap ? '确认撤销' : '确认恢复', danger: true }))) return;
 
     const backup = window._pendingRestoreData;
+
+    // 先留快照：当前内存数据（含还没同步到云端的修改）。存不下时让用户决定，不悄悄跳过。
+    const snapSaved = saveRestoreSnapshot(isSnap ? 'undo' : 'restore');
+    if (!snapSaved) {
+        const goOn = await uiConfirm('本机快照保存失败（多半是浏览器存储空间不足）。\n\n没有快照时，恢复前还没同步到云端的修改将无法找回，也不能在 App 里撤销；云端仍会自动留一份安全副本。\n\n仍要继续恢复吗？', { title: '没能留下快照', okText: '仍然恢复', danger: true });
+        if (!goOn) return;   // 抽屉和待恢复数据保持原样，用户可以重新选择
+    }
+    renderRestoreSnapshotRow();
+
     window._pendingRestoreData = null;
     closeBackupDrawer();
 
@@ -393,11 +527,11 @@ async function restoreFromBackup(fileName, dateStr) {
         renderAllTransactions();
         renderAccounts();
         incEnsureBackup();
-        showToast(`已从备份 ${dateStr} 恢复到本机并写回云端`, 'success', 5000);
+        showToast(isSnap ? `已撤销恢复，回到快照 ${dateStr} 并写回云端` : `已从备份 ${dateStr} 恢复到本机并写回云端` + (snapSaved ? '；恢复前的本机快照已保留，可在“云端备份”里撤销' : ''), 'success', 6000);
     } catch (e) {
         hasUnsavedChanges = true;
         syncBarRender();
-        showToast('恢复失败：' + e.message + '（本机数据已恢复，但尚未完整写回云端）', 'error', 0);
+        showToast('恢复失败：' + e.message + '（本机数据已恢复，但尚未完整写回云端）' + (snapSaved ? '；恢复前的本机快照已保留，可在“云端备份”里撤销' : ''), 'error', 0);
     }
 }
 
@@ -409,3 +543,5 @@ function closeBackupDrawer() {
     document.body.style.overflow = '';
     window._pendingRestoreData = null;
 }
+
+renderRestoreSnapshotRow();   // 页面载入时就把已有快照显示出来（脚本在 body 末尾加载，元素已存在）

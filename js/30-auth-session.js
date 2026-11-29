@@ -35,6 +35,7 @@ async function decryptAndLoadData() {
                 if (reload) {
                     localStorage.removeItem('APP_raw_cache');
                     localStorage.removeItem('APP_sb_state');
+                    if (typeof clearRestoreSnapshot === 'function') clearRestoreSnapshot();   // 旧密码加密的快照也打不开了
                     window._driveMode = false;
                     window._driveRawContent = null;
                     incInitialLoad(password);

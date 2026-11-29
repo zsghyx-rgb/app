@@ -188,6 +188,7 @@ function changeDataPassword() {
             // 校验通过，才真正切换密码：内存、本机缓存（APP_raw_cache）一起换成新密码
             userPassword = newPwd;
             incPersistLocal(state, true);
+            if (typeof migrateRestoreSnapshotPassword === 'function') migrateRestoreSnapshotPassword(oldPwd, newPwd);   // 恢复前的本机快照也换成新密码
             clearUnsavedFlag();
             hasUnsavedChanges = false;
             try { bootstrap.Modal.getInstance($('changePwdModal')).hide(); } catch (_) {}

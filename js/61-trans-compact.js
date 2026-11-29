@@ -220,27 +220,43 @@ function tmcInitEvents() {
     // 点别处：收起面板
     document.addEventListener('click', e => { if (tmcOn() && !e.target.closest('#tmc-bar')) tmcClosePops(); });
 
-    // 点备注 / 标签：把输入框滚到弹窗主体顶部（主体底部此时有一屏高的滚动空间，见 css/45）。
-    // 不估算任何高度：输入框在顶部，一定在系统键盘和 iOS 26 悬浮条上方。键盘动画结束后再滚一次，压过 iOS 自己的滚动；页面被 iOS 顶起时复位（见下）。
-    const revealInput = e => {
-        const t = e.target;
-        if (!tmcOn() || !t || (t.id !== 'edit-trans-desc' && t.id !== 'edit-trans-tags')) return;
-        const go = () => {
-            if (document.activeElement !== t) return;
-            const r = t.closest('.tmc-memo, .tmc-tagrow') || t;
-            r.scrollIntoView({ block: 'start' });
-            // iOS 点输入框时会先把整个页面（可视区）往上顶，再叠上面这次滚动，输入框就跑出屏幕上沿；页面被顶起就复位，只留弹窗主体内部的滚动
-            const vv = window.visualViewport;
-            if (window.scrollY > 1 || (vv && vv.offsetTop > 1)) { try { window.scrollTo(0, 0); } catch (_) {} }
-        };
-        setTimeout(go, 60); setTimeout(go, 400);
+    // 点备注 / 标签（或系统键盘模式下的金额）：备注条 / 标签条悬浮到“可视区底部”，紧贴系统键盘上沿；联想列表和提示向上弹出（css/45）。
+    // 做法：聚焦时给弹窗加 .tmc-typing（标签输入再加 .tmc-typing-tags），把“键盘顶部到屏幕底部的距离”写进 --tmc-kbb：
+    //   布局视口高度 − (visualViewport.offsetTop + visualViewport.height)。键盘弹出 / 收起 / iOS 顶起页面时 visualViewport 会触发 resize / scroll，随时重算；
+    // 失焦后还原。输入框仍是原来的真实输入框（只是样式上悬浮），联想 / 校验 / 保存逻辑都不变。
+    const vv = window.visualViewport;
+    const isTypeEl = t => !!t && (t.id === 'edit-trans-desc' || t.id === 'edit-trans-tags' || (t.id === 'edit-trans-amount' && !t.readOnly));
+    const fitTyping = () => {
+        if (!modal.classList.contains('tmc-typing')) return;
+        const lh = (document.documentElement && document.documentElement.clientHeight) || window.innerHeight;
+        const h = vv ? vv.height : lh, top = vv ? vv.offsetTop : 0;
+        modal.style.setProperty('--tmc-kbb', Math.max(0, Math.round(lh - (top + h))) + 'px');
+        if (modal.scrollTop) modal.scrollTop = 0;
     };
-    form.addEventListener('focusin', revealInput);
+    const endTyping = () => {
+        modal.classList.remove('tmc-typing', 'tmc-typing-tags');
+        modal.style.removeProperty('--tmc-kbb');
+    };
+    form.addEventListener('focusin', e => {
+        const t = e.target;
+        if (!tmcOn() || !isTypeEl(t)) return;
+        modal.classList.add('tmc-typing');
+        modal.classList.toggle('tmc-typing-tags', t.id === 'edit-trans-tags');
+        fitTyping();
+        [60, 250, 500, 900].forEach(ms => setTimeout(fitTyping, ms));   // 键盘动画期间 iOS 的数值会变几次，多量几次
+    });
+    form.addEventListener('focusout', () => setTimeout(() => {
+        if (!modal.classList.contains('tmc-typing')) return;
+        if (isTypeEl(document.activeElement) && form.contains(document.activeElement)) return;
+        endTyping();
+    }, 120));
+    if (vv) { vv.addEventListener('resize', fitTyping); vv.addEventListener('scroll', fitTyping); }
 
     // 关窗：收起面板、标签行
     modal.addEventListener('hidden.bs.modal', () => {
         ['tmc-pop-date', 'tmc-pop-att'].forEach(id => { const el = $(id); if (el) el.classList.remove('open'); });
         const row = $('tmc-tagrow'); if (row) row.classList.remove('open');
+        endTyping();
         tmcSync();
     });
 }

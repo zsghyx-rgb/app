@@ -489,7 +489,7 @@ function incDiffLocal(data, state, force) {
         upserts.push({ item, sig });
     });
     // 墓碑只来自“用户显式删除”（pendingDeletes / deletedLog）：本机缺失但没有删除登记的记录一律当作“本机丢了”，
-    // 同步时从云端取回，绝不发墓碑（原因见 ARCHITECTURE.md「内存 ↔ 界面数组对账与删除登记」）。
+    // 同步时从云端取回，绝不发墓碑（原因见 docs/architecture/state.md「内存 ↔ 界面数组对账与删除登记」）。
     // order: 行（账户排序）不是用户记录，本机没有就按删除处理。
     const explicit = explicitDeleteIds();
     Object.keys(state.synced).forEach(id => {
