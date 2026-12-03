@@ -1,0 +1,444 @@
+﻿/* @file css/themes/christmas.css
+   主题「圣诞」：深松绿主色 + 圣诞红点缀 + 金色高光。浅色 = 雪地，深色 = 冬夜松林。
+   装饰全部是纯 CSS（飘落雪点底纹、糖果条、雪花、红色圣诞球加号按钮），没有图片和动画。
+   收入 / 支出 / 转账仍是绿 / 红 / 琥珀，主色在浅色下是深松绿、深色下是金色，和它们都区分得开。 */
+
+html[data-app-theme="christmas"] {
+    --app-bg: #F3F8F3;
+    --app-surface: #FFFFFF;
+    --app-surface-2: #E9F2EA;
+    --app-surface-3: #DAE8DC;
+    --app-text: #17261D;
+    --app-muted: #4F6A58;
+    --app-border: #D3E2D6;
+    --app-border-soft: #E3EEE5;
+    --app-primary: #1E6B47;
+    --app-primary-rgb: 30, 107, 71;
+    --app-link: #175A3B;
+    --app-on-primary: #FFFFFF;
+    --app-income: #0B7A55;
+    --app-income-rgb: 11, 122, 85;
+    --app-expense: #C62F3B;
+    --app-expense-rgb: 198, 47, 59;
+    --app-transfer: #94650F;
+    --app-transfer-rgb: 148, 101, 15;
+    --app-hero-bg: #1D5C3F;
+    --app-hero-text: #FFFFFF;
+    --app-hero-muted: #CBE3D2;
+    --app-nav-bg: rgba(255, 255, 255, 0.95);
+    --app-nav-active-bg: rgba(30, 107, 71, 0.12);
+    --app-nav-active-text: #175A3B;
+    --app-icon-bg: rgba(30, 107, 71, 0.10);
+    --app-chip-bg: #E9F2EA;
+    --app-shadow: 0 20px 44px -26px rgba(16, 56, 36, 0.42);
+    --app-shadow-soft: 0 8px 22px -16px rgba(16, 56, 36, 0.32);
+    --app-radius-card: 22px;
+    --app-radius-sheet: 26px;
+    --app-radius-row: 16px;
+    --app-radius-pill: 999px;
+    --app-row-gap: 0px;
+    --app-row-radius: 0px;
+    --app-row-pad-y: 13px;
+    --app-chart-grid: #DCE8DE;
+    --app-chart-text: #5C7664;
+    --app-overlay: rgba(10, 28, 18, 0.46);
+    --app-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    --app-display-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --app-number-font: "SF Pro Display", "PingFang SC", "Segoe UI", sans-serif;
+    /* 圣诞专用：红 / 金 / 底纹 */
+    --app-xmas-red: #C62F3B;
+    --app-xmas-red-rgb: 198, 47, 59;
+    --app-xmas-gold: #E3B04B;
+    --app-xmas-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='none' stroke='%236FA183' stroke-opacity='.34' stroke-width='1.1' stroke-linecap='round'%3E%3Cg transform='translate(34 38) scale(1.0)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(150 22) scale(0.75)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(204 110) scale(1.15)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(88 98) scale(0.8)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(40 172) scale(0.9)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(166 188) scale(0.75)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='110' cy='30' r='1.2' fill='%236FA183' fill-opacity='.20' stroke='none'/%3E%3Ccircle cx='18' cy='108' r='1.0' fill='%236FA183' fill-opacity='.20' stroke='none'/%3E%3Ccircle cx='130' cy='150' r='1.4' fill='%236FA183' fill-opacity='.20' stroke='none'/%3E%3Ccircle cx='215' cy='205' r='1.0' fill='%236FA183' fill-opacity='.20' stroke='none'/%3E%3Ccircle cx='72' cy='214' r='1.1' fill='%236FA183' fill-opacity='.20' stroke='none'/%3E%3Ccircle cx='196' cy='52' r='0.9' fill='%236FA183' fill-opacity='.20' stroke='none'/%3E%3C/svg%3E");
+    --app-xmas-snow-hero: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-opacity='.26' stroke-width='1.1' stroke-linecap='round'%3E%3Cg transform='translate(34 38) scale(1.0)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(150 22) scale(0.75)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(204 110) scale(1.15)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(88 98) scale(0.8)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(40 172) scale(0.9)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(166 188) scale(0.75)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='110' cy='30' r='1.2' fill='%23FFFFFF' fill-opacity='.18' stroke='none'/%3E%3Ccircle cx='18' cy='108' r='1.0' fill='%23FFFFFF' fill-opacity='.18' stroke='none'/%3E%3Ccircle cx='130' cy='150' r='1.4' fill='%23FFFFFF' fill-opacity='.18' stroke='none'/%3E%3Ccircle cx='215' cy='205' r='1.0' fill='%23FFFFFF' fill-opacity='.18' stroke='none'/%3E%3Ccircle cx='72' cy='214' r='1.1' fill='%23FFFFFF' fill-opacity='.18' stroke='none'/%3E%3Ccircle cx='196' cy='52' r='0.9' fill='%23FFFFFF' fill-opacity='.18' stroke='none'/%3E%3C/svg%3E");
+
+    --bs-body-bg: var(--app-bg);
+    --bs-body-color: var(--app-text);
+    --bs-emphasis-color: var(--app-text);
+    --bs-secondary-color: var(--app-muted);
+    --bs-secondary-bg: var(--app-surface-2);
+    --bs-tertiary-bg: var(--app-surface-2);
+    --bs-border-color: var(--app-border);
+    --bs-border-color-translucent: rgba(23, 38, 29, 0.10);
+    --bs-primary: var(--app-primary);
+    --bs-primary-rgb: var(--app-primary-rgb);
+    --bs-primary-text-emphasis: #175A3B;
+    --bs-primary-bg-subtle: rgba(var(--app-primary-rgb), 0.12);
+    --bs-primary-border-subtle: rgba(var(--app-primary-rgb), 0.28);
+    --bs-success: var(--app-income);
+    --bs-success-rgb: var(--app-income-rgb);
+    --bs-success-text-emphasis: #0A6446;
+    --bs-success-bg-subtle: rgba(var(--app-income-rgb), 0.12);
+    --bs-success-border-subtle: rgba(var(--app-income-rgb), 0.26);
+    --bs-danger: var(--app-expense);
+    --bs-danger-rgb: var(--app-expense-rgb);
+    --bs-danger-text-emphasis: #A8262F;
+    --bs-danger-bg-subtle: rgba(var(--app-expense-rgb), 0.11);
+    --bs-danger-border-subtle: rgba(var(--app-expense-rgb), 0.26);
+    --bs-warning: var(--app-transfer);
+    --bs-warning-rgb: var(--app-transfer-rgb);
+    --bs-warning-text-emphasis: #7A540C;
+    --bs-warning-bg-subtle: rgba(var(--app-transfer-rgb), 0.14);
+    --bs-warning-border-subtle: rgba(var(--app-transfer-rgb), 0.28);
+    --bs-info: #2B7FA6;
+    --bs-info-rgb: 43, 127, 166;
+    --bs-link-color: #175A3B;
+    --bs-link-hover-color: #0F4630;
+    --bs-body-font-family: var(--app-font);
+    --bs-border-radius: 14px;
+    --bs-border-radius-sm: 12px;
+    --bs-border-radius-lg: 20px;
+    --bs-border-radius-xl: 24px;
+    --bs-modal-bg: var(--app-surface);
+    --bs-modal-color: var(--app-text);
+    --bs-modal-border-color: var(--app-border);
+    --bs-modal-header-border-color: var(--app-border-soft);
+    --bs-modal-footer-border-color: var(--app-border-soft);
+    --bs-dropdown-bg: var(--app-surface);
+    --bs-dropdown-color: var(--app-text);
+    --bs-dropdown-border-color: var(--app-border);
+    --bs-dropdown-link-hover-bg: var(--app-surface-2);
+    --bs-dropdown-link-active-bg: var(--app-primary);
+    --bs-dropdown-link-active-color: var(--app-on-primary);
+}
+
+html[data-app-theme="christmas"][data-bs-theme="dark"] {
+    --app-bg: #0D1913;
+    --app-surface: #14241B;
+    --app-surface-2: #1B3025;
+    --app-surface-3: #243D30;
+    --app-text: #EDF4EE;
+    --app-muted: #9FBAA8;
+    --app-border: #28402F;
+    --app-border-soft: #1E3326;
+    --app-primary: #F0C35A;
+    --app-primary-rgb: 240, 195, 90;
+    --app-link: #F6D27A;
+    --app-on-primary: #2B1F03;
+    --app-income: #6EE3A8;
+    --app-income-rgb: 110, 227, 168;
+    --app-expense: #FF8E94;
+    --app-expense-rgb: 255, 142, 148;
+    --app-transfer: #F5A65B;
+    --app-transfer-rgb: 245, 166, 91;
+    --app-hero-bg: #174A33;
+    --app-hero-text: #FFFFFF;
+    --app-hero-muted: #BFDCC8;
+    --app-nav-bg: rgba(13, 25, 19, 0.96);
+    --app-nav-active-bg: rgba(240, 195, 90, 0.16);
+    --app-nav-active-text: #F6D27A;
+    --app-icon-bg: rgba(240, 195, 90, 0.13);
+    --app-chip-bg: #1B3025;
+    --app-shadow: 0 22px 46px -26px rgba(0, 0, 0, 0.82);
+    --app-shadow-soft: 0 10px 26px -20px rgba(0, 0, 0, 0.72);
+    --app-chart-grid: #28402F;
+    --app-chart-text: #9FBAA8;
+    --app-overlay: rgba(2, 8, 5, 0.64);
+    --app-xmas-red: #FF7A82;
+    --app-xmas-red-rgb: 255, 122, 130;
+    --app-xmas-gold: #F0C35A;
+    --app-xmas-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='none' stroke='%23FFFFFF' stroke-opacity='.17' stroke-width='1.1' stroke-linecap='round'%3E%3Cg transform='translate(34 38) scale(1.0)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(150 22) scale(0.75)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(204 110) scale(1.15)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(88 98) scale(0.8)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(40 172) scale(0.9)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3Cg transform='translate(166 188) scale(0.75)'%3E%3Cpath d='M0-6V6M-5.2-3L5.2 3M-5.2 3L5.2-3'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='110' cy='30' r='1.2' fill='%23FFFFFF' fill-opacity='.14' stroke='none'/%3E%3Ccircle cx='18' cy='108' r='1.0' fill='%23FFFFFF' fill-opacity='.14' stroke='none'/%3E%3Ccircle cx='130' cy='150' r='1.4' fill='%23FFFFFF' fill-opacity='.14' stroke='none'/%3E%3Ccircle cx='215' cy='205' r='1.0' fill='%23FFFFFF' fill-opacity='.14' stroke='none'/%3E%3Ccircle cx='72' cy='214' r='1.1' fill='%23FFFFFF' fill-opacity='.14' stroke='none'/%3E%3Ccircle cx='196' cy='52' r='0.9' fill='%23FFFFFF' fill-opacity='.14' stroke='none'/%3E%3C/svg%3E");
+
+    --bs-border-color-translucent: rgba(237, 244, 238, 0.12);
+    --bs-primary-text-emphasis: #F6D27A;
+    --bs-primary-bg-subtle: rgba(var(--app-primary-rgb), 0.16);
+    --bs-primary-border-subtle: rgba(var(--app-primary-rgb), 0.32);
+    --bs-success-text-emphasis: #8FEDBB;
+    --bs-success-bg-subtle: rgba(var(--app-income-rgb), 0.14);
+    --bs-success-border-subtle: rgba(var(--app-income-rgb), 0.30);
+    --bs-danger-text-emphasis: #FFB4B8;
+    --bs-danger-bg-subtle: rgba(var(--app-expense-rgb), 0.14);
+    --bs-danger-border-subtle: rgba(var(--app-expense-rgb), 0.30);
+    --bs-warning-text-emphasis: #FFC98A;
+    --bs-warning-bg-subtle: rgba(var(--app-transfer-rgb), 0.16);
+    --bs-warning-border-subtle: rgba(var(--app-transfer-rgb), 0.32);
+    --bs-info: #6FB8DA;
+    --bs-info-rgb: 111, 184, 218;
+    --bs-link-color: #F6D27A;
+    --bs-link-hover-color: #FFE3A3;
+}
+
+/* ── christmas 主题的组件皮肤 ───────────────────────────── */
+
+html[data-app-theme="christmas"] ::selection {
+    background: rgba(var(--app-xmas-red-rgb), 0.24);
+}
+
+/* 雪地 / 冬夜底纹：小雪花 + 雪点（不加大块柔光渐变：会让页面发灰，还会和页头色块出现色差） */
+html[data-app-theme="christmas"] body {
+    background-color: var(--app-bg);
+    background-image: var(--app-xmas-snow);
+    letter-spacing: -0.004em;
+}
+
+html[data-app-theme="christmas"] .main-content {
+    background: transparent;
+}
+
+html[data-app-theme="christmas"] .sidebar {
+    background: var(--app-surface);
+    border-right: 1px solid var(--app-border-soft);
+}
+
+html[data-app-theme="christmas"] h4,
+html[data-app-theme="christmas"] h5,
+html[data-app-theme="christmas"] h6 {
+    font-family: var(--app-display-font);
+    letter-spacing: -0.02em;
+}
+
+/* 页头：底边一条红 / 白 / 绿糖果条 */
+html[data-app-theme="christmas"] .page-sticky-header {
+    background: color-mix(in srgb, var(--app-bg) 94%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: none;
+}
+
+html[data-app-theme="christmas"] .page-sticky-header::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: repeating-linear-gradient(135deg,
+        var(--app-xmas-red) 0 8px, #FFFFFF 8px 16px, var(--app-primary) 16px 24px, #FFFFFF 24px 32px);
+    opacity: 0.85;
+    pointer-events: none;
+}
+
+html[data-app-theme="christmas"][data-bs-theme="dark"] .page-sticky-header::after {
+    background: repeating-linear-gradient(135deg,
+        var(--app-xmas-red) 0 8px, rgba(255, 255, 255, 0.78) 8px 16px, #2E8B5E 16px 24px, rgba(255, 255, 255, 0.78) 24px 32px);
+    opacity: 0.8;
+}
+
+html[data-app-theme="christmas"] .tx-day-rows,
+html[data-app-theme="christmas"] .app-panel,
+html[data-app-theme="christmas"] .card,
+html[data-app-theme="christmas"] .chart-card {
+    background: var(--app-surface);
+    border: none;
+    border-radius: var(--app-radius-card);
+    box-shadow: var(--app-shadow-soft);
+}
+
+html[data-app-theme="christmas"] .mobile-transaction-card {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    border-bottom: 1px solid var(--app-border-soft);
+}
+
+html[data-app-theme="christmas"] .mobile-transaction-card:last-child {
+    border-bottom: none;
+}
+
+html[data-app-theme="christmas"] .tx-row-icon {
+    background: color-mix(in srgb, var(--cat-color, var(--app-primary)) 14%, var(--app-surface));
+    color: var(--cat-color, var(--app-primary));
+    border-radius: 14px;
+}
+
+/* 账户页 / 统计页的大卡片：松绿渐变 + 雪点 + 顶部糖果条 + 右下角雪花 */
+html[data-app-theme="christmas"] .app-hero,
+html[data-app-theme="christmas"] .stats-hero {
+    position: relative;
+    overflow: hidden;
+    border: none;
+    border-radius: 24px;
+    background-color: var(--app-hero-bg);
+    background-image:
+        var(--app-xmas-snow-hero),
+        radial-gradient(120% 140% at 100% 0%, rgba(255, 255, 255, 0.14), transparent 55%),
+        linear-gradient(155deg, color-mix(in srgb, var(--app-hero-bg) 86%, #FFFFFF) 0%, var(--app-hero-bg) 55%, color-mix(in srgb, var(--app-hero-bg) 78%, #000000) 100%);
+    box-shadow: var(--app-shadow);
+}
+
+/* 糖果条只放在账户页的 hero 上；统计页的页头已经有一条，再来一条太挤 */
+html[data-app-theme="christmas"] .app-hero::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 5px;
+    background: repeating-linear-gradient(135deg,
+        #D63545 0 9px, #FFFFFF 9px 18px, #2E8B5E 18px 27px, #FFFFFF 27px 36px);
+    opacity: 0.92;
+    pointer-events: none;
+}
+
+html[data-app-theme="christmas"] .app-hero::after,
+html[data-app-theme="christmas"] .stats-hero::after {
+    content: "\2744\FE0E";
+    position: absolute;
+    right: -8px;
+    bottom: -34px;
+    font-size: 132px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.09);
+    pointer-events: none;
+}
+
+/* hero 是深绿底，里面的收入 / 支出 / 净额数字换成浅色 */
+html[data-app-theme="christmas"] .stats-hero .stat-number.is-income { color: #8FEDBB; }
+html[data-app-theme="christmas"] .stats-hero .stat-number.is-expense { color: #FFC4C7; }
+html[data-app-theme="christmas"] .stats-hero .stat-number.is-net { color: #F6D27A; }
+
+html[data-app-theme="christmas"] .settings-menu-list {
+    background: var(--app-surface);
+    border-radius: var(--app-radius-card);
+    box-shadow: var(--app-shadow-soft);
+    overflow: hidden;
+}
+
+html[data-app-theme="christmas"] .settings-menu-item {
+    border-bottom: 1px solid var(--app-border-soft);
+}
+
+/* 设置菜单的图标：圆底，绿 / 红 交替（像一串彩灯） */
+html[data-app-theme="christmas"] .settings-menu-item i:first-child {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--app-icon-bg);
+    color: var(--app-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem !important;
+}
+
+html[data-app-theme="christmas"] .settings-menu-item:nth-child(even) i:first-child {
+    background: rgba(var(--app-xmas-red-rgb), 0.11);
+    color: var(--app-xmas-red);
+}
+
+html[data-app-theme="christmas"] .settings-user-card,
+html[data-app-theme="christmas"] .account-card {
+    background: var(--app-surface);
+    border: none;
+    border-radius: var(--app-radius-card);
+    box-shadow: var(--app-shadow-soft);
+}
+
+html[data-app-theme="christmas"] .settings-user-avatar {
+    background: var(--app-hero-bg);
+    color: var(--app-hero-text);
+}
+
+html[data-app-theme="christmas"] .stats-sub-tabs {
+    border-bottom: 1px solid var(--app-border-soft);
+}
+
+html[data-app-theme="christmas"] .stats-sub-tab-btn.active {
+    color: var(--app-link, var(--app-primary));
+    border-bottom-color: var(--app-xmas-red);
+}
+
+html[data-app-theme="christmas"] .btn {
+    --bs-btn-border-radius: var(--app-radius-pill);
+    font-weight: 600;
+}
+
+html[data-app-theme="christmas"] .btn-sm {
+    --bs-btn-border-radius: 999px;
+}
+
+html[data-app-theme="christmas"] .form-control,
+html[data-app-theme="christmas"] .form-select,
+html[data-app-theme="christmas"] .input-group-text {
+    border-radius: 14px;
+    border-color: var(--app-border);
+    background-color: var(--app-surface);
+}
+
+html[data-app-theme="christmas"] .input-group > :not(:first-child) {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+html[data-app-theme="christmas"] .input-group > :not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+html[data-app-theme="christmas"] .modal-content {
+    border: none;
+    border-radius: var(--app-radius-sheet);
+    box-shadow: var(--app-shadow);
+}
+
+html[data-app-theme="christmas"] .tm-card {
+    background: var(--app-surface-2);
+    border-radius: 18px;
+}
+
+html[data-app-theme="christmas"] .hero-big,
+html[data-app-theme="christmas"] .mobile-transaction-card .amount-expense,
+html[data-app-theme="christmas"] .mobile-transaction-card .amount-income,
+html[data-app-theme="christmas"] .mobile-transaction-card .amount-transfer {
+    font-family: var(--app-number-font);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+@media (max-width: 768px) {
+    html[data-app-theme="christmas"] .sidebar {
+        background: var(--app-nav-bg);
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+        border-top: none;
+        border-right: none;
+    }
+    /* 底栏顶边：糖果条 */
+    html[data-app-theme="christmas"] .sidebar::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 3px;
+        background: repeating-linear-gradient(135deg,
+            var(--app-xmas-red) 0 8px, #FFFFFF 8px 16px, #2E8B5E 16px 24px, #FFFFFF 24px 32px);
+        opacity: 0.85;
+        pointer-events: none;
+    }
+    html[data-app-theme="christmas"][data-bs-theme="dark"] .sidebar::before {
+        background: repeating-linear-gradient(135deg,
+            var(--app-xmas-red) 0 8px, rgba(255, 255, 255, 0.78) 8px 16px, #2E8B5E 16px 24px, rgba(255, 255, 255, 0.78) 24px 32px);
+        opacity: 0.8;
+    }
+    html[data-app-theme="christmas"] .nav-pills .nav-link {
+        border-radius: 16px;
+    }
+    html[data-app-theme="christmas"] .nav-pills .nav-link.active {
+        background: var(--app-nav-active-bg);
+        color: var(--app-nav-active-text);
+    }
+    html[data-app-theme="christmas"] .nav-pills .nav-link.active i {
+        transform: translateY(-1px);
+    }
+    /* 加号按钮：红色圣诞球 + 金色挂钩 */
+    html[data-app-theme="christmas"] .nav-add-btn {
+        background: radial-gradient(circle at 32% 26%, #F0606B 0%, #D63545 42%, #A91F2D 100%);
+        color: #FFFFFF;
+        border: 2px solid var(--app-xmas-gold);
+        box-shadow: 0 8px 16px -8px rgba(169, 31, 45, 0.65);
+    }
+    html[data-app-theme="christmas"] .nav-add-btn::before {
+        content: "";
+        position: absolute;
+        top: -8px;
+        left: 50%;
+        width: 14px;
+        height: 8px;
+        transform: translateX(-50%);
+        background: linear-gradient(180deg, #F6D27A, #C99A2E);
+        border-radius: 3px 3px 1px 1px;
+        pointer-events: none;
+    }
+}
