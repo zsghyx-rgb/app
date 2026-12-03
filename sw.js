@@ -14,7 +14,7 @@
  *  页面收到提示后显示“有新版本，点击刷新”，用户点击时才 postMessage('SKIP_WAITING') 切换。
  *  这样用户正在填表时不会被打断。
  */
-const APP_VERSION = '5.3.0';
+const APP_VERSION = '5.5.2';
 const SHELL_CACHE = `jibi-shell-v${APP_VERSION}`;
 const CDN_CACHE = 'jibi-cdn-v2';   // CDN 资源带版本号，长期有效，不随 APP_VERSION 清理
 
@@ -34,6 +34,7 @@ const SHELL_URLS = [
   './css/themes/clean.css',
   './css/themes/cute.css',
   './css/themes/finance.css',
+  './css/themes/christmas.css',
   './css/70-app-skin.css',
   './js/boot-head.js',
   './js/10-config-state.js',
@@ -70,6 +71,7 @@ const SHELL_URLS = [
   './js/86-theme-settings.js',
   './js/88-toast-syncbar.js',
   './js/90-settings.js',
+  './js/91-merchants.js',
   './js/92-planned.js',
   './js/94-user-management.js',
   './js/96-tag-suggest.js',

@@ -5,12 +5,13 @@
     <!-- 主题启动脚本：必须最先执行，读取本机设置并在首次渲染前写好 html 属性，避免闪白/闪黑 -->
     <script>
     (function () {
-        var THEMES = ['clean', 'cute', 'finance'];
+        var THEMES = ['clean', 'cute', 'finance', 'christmas'];
         var MODES = ['auto', 'light', 'dark'];
         var BG = {
             clean:   { light: '#F6F7F9', dark: '#0F1115' },
             cute:    { light: '#FFF7EC', dark: '#1E1712' },
-            finance: { light: '#F4F5F8', dark: '#0E1320' }
+            finance: { light: '#F4F5F8', dark: '#0E1320' },
+            christmas: { light: '#F3F8F3', dark: '#0D1913' }
         };
         var theme, mode;
         try {
@@ -40,7 +41,7 @@
         }
     })();
     </script>
-    <title id="app-title">记一笔 v5.3.0</title>
+    <title id="app-title">记一笔 v5.5.2</title>
     <!-- PWA -->
     <link rel="manifest" href="manifest.json">
     <meta name="mobile-web-app-capable" content="yes">
@@ -67,6 +68,7 @@
     <link rel="stylesheet" href="css/themes/clean.css">
     <link rel="stylesheet" href="css/themes/cute.css">
     <link rel="stylesheet" href="css/themes/finance.css">
+    <link rel="stylesheet" href="css/themes/christmas.css">
     <!-- 视觉结构层：首页分组列表、概览卡、底部导航中间加号 -->
     <link rel="stylesheet" href="css/70-app-skin.css">
 </head>
@@ -210,7 +212,7 @@
         </div>
     </div>
     <div style="position:absolute;bottom:16px;left:0;right:0;text-align:center;pointer-events:none;">
-        <span class="text-muted" style="font-size:0.7rem;" id="sidebar-version">version 5.3.0</span>
+        <span class="text-muted" style="font-size:0.7rem;" id="sidebar-version">version 5.5.2</span>
     </div>
 </div>
 <div id="app-wrapper" class="d-none">
@@ -652,6 +654,11 @@
                         <span>分类管理</span>
                         <i class="bi bi-chevron-right"></i>
                     </div>
+                    <div class="settings-menu-item" onclick="showSettingsSubpage('merchants')">
+                        <i class="bi bi-shop"></i>
+                        <span>商家</span>
+                        <i class="bi bi-chevron-right"></i>
+                    </div>
                     <div class="settings-menu-item" onclick="showSettingsSubpage('exchange-rate')">
                         <i class="bi bi-currency-exchange"></i>
                         <span>汇率设置</span>
@@ -727,6 +734,11 @@
                         <button type="button" class="theme-pick" data-theme="finance" onclick="setAppTheme('finance')" aria-label="深色金融主题">
                             <span class="theme-swatch theme-swatch-finance"><span></span><span></span><span></span><span></span></span>
                             <span class="theme-pick-name">深色金融</span>
+                            <span class="theme-pick-check"><i class="bi bi-check-circle-fill"></i></span>
+                        </button>
+                        <button type="button" class="theme-pick" data-theme="christmas" onclick="setAppTheme('christmas')" aria-label="圣诞主题">
+                            <span class="theme-swatch theme-swatch-christmas"><span></span><span></span><span></span><span></span></span>
+                            <span class="theme-pick-name">圣诞主题</span>
                             <span class="theme-pick-check"><i class="bi bi-check-circle-fill"></i></span>
                         </button>
                     </div>
@@ -878,8 +890,40 @@
                         </div>
                     </div>
                     <div class="card-body">
-                        <p class="text-muted small mb-0">找出备注相近但分类不一致的交易，逐条提示修正。</p>
+                        <p class="text-muted small mb-0">找出备注相近但分类不一致的交易，分组列出，勾选后一次修正。</p>
                     </div>
+                </div>
+            </div>
+
+            <!-- Sub-page: 分类历史校对（结果分组勾选） -->
+            <div id="settings-sub-cat-check" class="settings-subpage">
+                <div class="subpage-header">
+                    <i class="bi bi-arrow-left" onclick="showSettingsSubpage('categories')"></i>
+                    <span>分类历史校对</span>
+                </div>
+                <div id="cat-check-body"></div>
+            </div>
+
+            <!-- Sub-page: 商家（预设商家 + 商家支出统计） -->
+            <div id="settings-sub-merchants" class="settings-subpage">
+                <div class="subpage-header">
+                    <i class="bi bi-arrow-left" onclick="showSettingsMenu()"></i>
+                    <span>商家</span>
+                </div>
+                <div class="card shadow-sm mb-3">
+                    <div class="card-header bg-transparent fw-bold">预设商家</div>
+                    <div class="card-body pb-2">
+                        <div id="merchant-list" class="mb-1"></div>
+                        <form onsubmit="addMerchant(event)" class="input-group input-group-sm">
+                            <input type="text" class="form-control" id="new-merchant" placeholder="新商家名" required="" autocomplete="off">
+                            <button class="btn btn-outline-primary" type="submit">添加</button>
+                        </form>
+                        <p class="text-muted small mt-2 mb-0">在备注里写商家名即可，用于统计，并在备注建议中忽略。</p>
+                    </div>
+                </div>
+                <div class="card shadow-sm">
+                    <div class="card-header bg-transparent fw-bold">商家支出统计</div>
+                    <div class="card-body" id="merchant-stats"></div>
                 </div>
             </div>
 
@@ -1147,7 +1191,7 @@
                 <div class="card shadow-sm">
                     <div class="card-body text-center py-4">
                         <h5>记一笔</h5>
-                        <p class="text-muted small">版本 <span id="settings-version">v5.3.0</span></p>
+                        <p class="text-muted small">版本 <span id="settings-version">v5.5.2</span></p>
                         <p class="text-muted small mb-0">个人财务记账 PWA 应用</p>
                     </div>
                 </div>
@@ -1159,6 +1203,22 @@
 
 
 
+
+<!-- 计划交易历史记录 -->
+<div class="modal fade" id="plannedHistoryModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title fs-6" id="plannedHistoryTitle">生成记录</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small text-muted mb-2" id="plannedHistorySummary"></div>
+                <div id="plannedHistoryList"></div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- 新增/编辑计划交易 -->
 <div class="modal fade" id="plannedModal" tabindex="-1">
@@ -1612,12 +1672,14 @@
 
                         <!-- 转账金额：一个大金额；只有跨币种时才出现“转入金额” -->
                         <div class="tm-card tm-amount-card tm-transfer-amount-card">
-                            <div class="transfer-main-amount">
+                            <div class="transfer-main-amount" id="transfer-out-row">
                                 <label class="amt-label" for="edit-transfer-amount-out">转账金额</label>
                                 <div class="transfer-amount-input-row">
                                     <span class="amount-currency" id="transfer-currency-out">¥</span>
-                                    <input type="text" inputmode="decimal" placeholder="0.00" class="amount-input-v2 transfer-amount-input decimal-input" id="edit-transfer-amount-out" oninput="handleEditTransferAmountChange('out')" required="">
+                                    <input type="text" inputmode="none" readonly placeholder="0.00" class="amount-input-v2 transfer-amount-input decimal-input" id="edit-transfer-amount-out" oninput="handleEditTransferAmountChange('out')" required="">
+                                    <button type="button" class="amount-kb-toggle" id="transfer-kb-toggle" title="切换系统键盘 / 数字键盘" onclick="event.stopPropagation();toggleAmountKeyboard()"><i class="bi bi-keyboard"></i></button>
                                 </div>
+                                <div class="amount-expr-hint" id="transfer-expr-hint-out" style="display:none;"></div>
                             </div>
                             <div class="transfer-in-wrap" id="transfer-in-wrap" style="display:none;">
                                 <div class="transfer-in-head">
@@ -1626,8 +1688,9 @@
                                 </div>
                                 <div class="transfer-amount-input-row">
                                     <span class="amount-currency" id="transfer-currency-in">¥</span>
-                                    <input type="text" inputmode="decimal" placeholder="0.00" class="amount-input-v2 transfer-amount-input decimal-input" id="edit-transfer-amount-in" oninput="handleEditTransferAmountChange('in')">
+                                    <input type="text" inputmode="none" readonly placeholder="0.00" class="amount-input-v2 transfer-amount-input decimal-input" id="edit-transfer-amount-in" oninput="handleEditTransferAmountChange('in')">
                                 </div>
+                                <div class="amount-expr-hint" id="transfer-expr-hint-in" style="display:none;"></div>
                             </div>
                         </div>
 
@@ -1778,6 +1841,7 @@
 <script src="js/86-theme-settings.js"></script>
 <script src="js/88-toast-syncbar.js"></script>
 <script src="js/90-settings.js"></script>
+<script src="js/91-merchants.js"></script>
 <script src="js/92-planned.js"></script>
 <script src="js/94-user-management.js"></script>
 <script src="js/96-tag-suggest.js"></script>
