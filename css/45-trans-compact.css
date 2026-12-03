@@ -32,8 +32,7 @@ html[data-trans-layout="compact"] #editTransactionModal .trans-type-btn { paddin
 
 /* 主体：不再整体滚动，只有分类网格在自己的区域里滚 */
 html[data-trans-layout="compact"] #editTransactionModal .modal-body { padding: 0 !important; }
-/* 转账页保持原样：补回 .modal-body 原来的左右内边距 */
-html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form { padding: 6px 16px 0; }
+/* 转账页的紧凑样式见文件末尾“转账页（5.5.1）” */
 html[data-trans-layout="compact"] #editTransactionModal #edit-transaction-form .trans-scroll-area { padding-bottom: 0; }
 /* 只作用于支出/收入表单：转账表单的账户 / 日期 / 手续费 / 备注也是 .tm-row-card，不能一起隐藏 */
 html[data-trans-layout="compact"] #editTransactionModal #edit-transaction-form .tm-row-card,
@@ -193,3 +192,74 @@ html[data-trans-layout="compact"] #editTransactionModal.tmc-typing #tmc-hint #ed
     background: linear-gradient(rgba(var(--bs-primary-rgb), 0.10), rgba(var(--bs-primary-rgb), 0.10)), var(--bs-body-bg) !important;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
 }
+
+/* ═══════════ 转账页（5.5.1）：与支出 / 收入的紧凑布局统一 ═══════════
+   以前转账页保留旧版：整页是带底色的大卡片，账户 / 日期 / 手续费 / 备注一行一张卡，保存按钮是一条独立的底栏，和支出 / 收入页对不上。
+   现在只用 CSS 重新排版（转账页的表单、字段、保存逻辑都没动）：
+   上面是金额和“转出 → 转入”账户；中间弹性留白；底部和支出页一样：胶囊行（日期 · 手续费 · 备注，上方一条分隔线）→ 数字键盘（5.5.2 起转账金额也用它；系统键盘模式下才显示保存 / 删除按钮）。
+   实现：scroll-area 用 grid 排版，.tm-row-card 用 display: contents 让里面的行直接参与 grid。 */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form { padding: 0; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .trans-scroll-area {
+    display: grid; grid-template-columns: auto auto 1fr; grid-template-rows: auto auto 1fr auto auto auto auto;
+    align-content: stretch; padding: 0 12px; overflow-y: auto;
+}
+/* 去掉卡片底色，卡片本身不参与排版 */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-row-card { display: contents; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-transfer-amount-card {
+    grid-row: 1; grid-column: 1 / -1; background: transparent; padding: 6px 4px 8px; margin: 0;
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .transfer-flow-row {
+    grid-row: 2; grid-column: 1 / -1; padding: 4px 0 8px; border-bottom: 0; margin: 0;
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .transfer-acc-trigger { border-radius: 14px; min-height: 46px; padding: 10px 14px; }
+/* 胶囊行：上方一条分隔线（和支出页的胶囊行同款） */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .trans-scroll-area::before {
+    content: ""; grid-row: 4; grid-column: 1 / -1; align-self: start; margin: 0 -12px; border-top: 1px solid var(--bs-border-color);
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-date-trigger,
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row {
+    display: flex; align-items: center; gap: 6px; position: relative; grid-row: 4; align-self: center;
+    height: var(--tmc-pill-h, 32px); margin: 8px 8px 6px 0; padding: 0 12px 0 6px; border: 0; border-radius: 999px;
+    background: var(--bs-tertiary-bg); color: var(--bs-body-color); font-size: 0.8rem; font-weight: 500; line-height: 1; cursor: pointer;
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-date-trigger { grid-column: 1; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row { grid-column: 2; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-date-trigger .tm-row-chevron,
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row .tm-row-chevron { display: none; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-date-trigger .tm-row-icon,
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row .tm-row-icon { width: 22px; height: 22px; font-size: 0.7rem; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-date-trigger .tm-row-value,
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row .tm-row-value { flex: 0 1 auto; font-size: 0.8rem; font-weight: 500; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row .transfer-fee-summary { margin: 0; font-size: 0.8rem; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form #transfer-fee-card > .tm-row + .tm-row { border-top: 0; }
+/* 手续费展开后的输入区 / 合计提示：整行 */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .transfer-fee-body { grid-row: 5; grid-column: 1 / -1; padding: 0 0 8px; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .transfer-total-hint { grid-row: 6; grid-column: 1 / -1; margin: 0 0 6px; }
+/* 备注：和日期 / 手续费一样做成胶囊，排在同一行最右边（5.5.2；以前是下面一整条备注条）。
+   胶囊就是输入框本身：没内容显示“备注”，有内容显示内容（超出省略）并高亮；点一下直接输入。 */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-row {
+    grid-row: 4; grid-column: 3; align-self: center; display: flex; align-items: center; gap: 6px; min-width: 0;
+    height: var(--tmc-pill-h, 32px); margin: 8px 0 6px; padding: 0 12px;
+    background: var(--bs-tertiary-bg); border-radius: 999px; border-top: 0; cursor: text; font-size: 0.8rem;
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-row:focus-within { box-shadow: 0 0 0 2px var(--bs-primary); }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-row:has(.tm-desc-input:not(:placeholder-shown)) {
+    background: rgba(var(--bs-primary-rgb), 0.14); color: var(--bs-primary);
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-row .tm-row-chevron { display: none; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-row .tm-row-label-static { flex: none; margin: 0; font-size: 0.8rem; font-weight: 500; color: inherit; }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-input {
+    flex: 1; min-width: 0; padding: 0; text-align: left; font-size: 16px; color: inherit; background: transparent;   /* ≥16px：iOS 聚焦不会自动放大页面 */
+}
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .tm-desc-input::placeholder { color: transparent; }
+/* 键盘显示时由键盘里的「再记 / 保存」代替底部按钮；键盘在转账页里紧贴在内容区下面，左右留 10px（同收支页） */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .amount-keypad { padding-left: 10px; padding-right: 10px; }
+/* 保存 / 删除：和键盘里的保存同高同圆角，左右留 10px */
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .trans-amount-bar.tm-footer-bar { padding: 2px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .trans-action-row .btn-save-immersive,
+html[data-trans-layout="compact"] #editTransactionModal #edit-transfer-form .trans-action-row .btn-delete-immersive {
+    height: 48px; padding: 0; border-radius: 12px; font-size: 1.05rem;   /* 键盘高度变量只在 css/40 里读，这里固定 48px */
+}
+/* 只读查看：胶囊不可点 */
+html[data-trans-layout="compact"] #editTransactionModal .trans-modal-v2.view-only #edit-transfer-form .tm-date-trigger,
+html[data-trans-layout="compact"] #editTransactionModal .trans-modal-v2.view-only #edit-transfer-form #transfer-fee-card > .tm-row { pointer-events: none; }
