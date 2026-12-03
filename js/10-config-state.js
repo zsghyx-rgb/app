@@ -30,13 +30,14 @@ let categories = {};
 let exchangeRates = {};
 let budgets = [];                // 预算列表：[{id, category:'__total__'|分类名, amount}]
 let categoryIcons = {};          // 自定义分类图标：{ 分类名: { icon: 'bi-xxx', color: '#xxxxxx' } }
+let merchants = [];              // 预设商家名：['星巴克', 'KFC', ...]。只用于设置里的商家统计，以及在分类推荐 / 校对 / 备注历史建议里忽略备注中的商家名（js/91-merchants.js）
 
 let currentUser = null;
 let currentUserName = null;
 let hasUnsavedChanges = false;
 let driveAutoSaveTimer = null;   // 防抖计时器
 let _lastTransPrefs = {};        // 上次新增交易的选项（仅本次会话有效）
-let _configUpdatedAt = Date.now(); // 配置块（分类/图标/预算/汇率）最后修改时间，用于同步合并冲突
+let _configUpdatedAt = Date.now(); // 配置块（分类/图标/预算/汇率/商家）最后修改时间，用于同步合并冲突
 function markConfigUpdated() { _configUpdatedAt = Date.now(); }
 let _toastTimer = null;          // toast 自动消失计时器
 let _barBusy = null;             // 底部同步状态条：{msg, at}，来自 showToast(..., 'syncing')
@@ -78,7 +79,7 @@ let currentUserFilterValue = localStorage.getItem('APP_trans_user_filter') || 'a
 
 // 清理已移除功能（AI / 设备昵称 / 旧整包同步）遗留在本机的配置
 ['ai_api_url', 'ai_api_key', 'ai_model', 'APP_device_name', 'APP_backend', 'APP_drive_version'].forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
-const APP_VERSION = '5.3.0';
+const APP_VERSION = '5.5.2';
 
 // ── 数据同步相关日期常量 ──────────────────────────────────────
 // 约束：STALE_CACHE_DAYS（本地缓存过期天数）必须 ≤ DELETED_LOG_RETENTION_DAYS（删除日志保留天数），

@@ -22,6 +22,7 @@ function _buildDraftPayload() {
         exchangeRates: exchangeRates,
         budgets: budgets,
         categoryIcons: categoryIcons,
+        merchants: merchants,
         userPins: userPins || {},
         configUpdatedAt: _configUpdatedAt,
         deletedLog: inMemoryLoadedData.deletedLog || [],
@@ -76,6 +77,7 @@ function clearUnsavedFlag() {
         }
     }
     keysToRemove.forEach(key => localStorage.removeItem(key));
+    if (typeof _refreshSettingsUserCard === 'function') _refreshSettingsUserCard();
 }
 
 /**
@@ -147,11 +149,13 @@ function mergeData(local, remote) {
         merged.exchangeRates = remote.exchangeRates || local.exchangeRates;
         merged.budgets       = remote.budgets       || local.budgets;
         merged.categoryIcons = remote.categoryIcons || local.categoryIcons || {};
+        merged.merchants     = remote.merchants     || local.merchants     || [];
         merged.userPins      = remote.userPins      || local.userPins      || {};
         merged.configUpdatedAt = remoteConfigTs;
     } else {
         merged.budgets       = local.budgets       || remote.budgets || [];
         merged.categoryIcons = local.categoryIcons || remote.categoryIcons || {};
+        merged.merchants     = local.merchants     || remote.merchants     || [];
         merged.userPins      = local.userPins      || remote.userPins      || {};
         merged.configUpdatedAt = localConfigTs || remoteConfigTs || 0;
     }

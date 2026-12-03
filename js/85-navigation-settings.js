@@ -45,7 +45,10 @@ function renderSettingsUserCard() {
     if (avEl) avEl.textContent = name.charAt(0).toUpperCase();
     if (subEl) {
         const mode = offlineMode ? '离线模式' : '在线 · 表格同步';
-        subEl.textContent = mode + (hasUnsavedChanges ? ' · 有未同步改动' : '');
+        let tail = '';
+        if (typeof driveIsSyncing !== 'undefined' && driveIsSyncing) tail = ' · 同步中…';
+        else if (hasUnsavedChanges) tail = ' · 有未同步改动';
+        subEl.textContent = mode + tail;
     }
 }
 
@@ -64,6 +67,7 @@ function showSettingsSubpage(name) {
     if (name === 'appearance') renderThemeSettings();     // 外观设置放进二级菜单，打开时刷新当前选中状态
     if (name === 'exchange-rate') renderExchangeRateSettings();
     if (name === 'categories') renderCategorySettings();
+    if (name === 'merchants') renderMerchantSettings();
     if (name === 'users') { renderUserManagement(); initPasswordHint(); renderHiddenAccountsList(); }
     if (name === 'password') initPasswordHint();
     if (name === 'data-sync') renderDataSyncStatus();   // 同步状态卡片

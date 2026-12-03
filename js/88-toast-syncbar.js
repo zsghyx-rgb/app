@@ -67,7 +67,15 @@ let _lineOkUntil = 0;
 let _lineState = '';
 let _lineOkTimer = null;
 
+// 设置页名字卡片的副标题（在线 · 表格同步 · …）：只有卡片在页面上才刷新，函数本身很轻
+function _refreshSettingsUserCard() {
+    if (typeof renderSettingsUserCard !== 'function') return;
+    const el = $('settings-user-sub');
+    if (el) renderSettingsUserCard();
+}
+
 function syncLineRender() {
+    _refreshSettingsUserCard();   // 设置页名字下面的同步状态文字，跟着同步状态一起刷新（5.5.1）
     const line = $('sync-line');
     if (!line) return;
     const loginVisible = !!$('login-overlay') && !$('login-overlay').classList.contains('d-none');
@@ -212,6 +220,7 @@ function syncBarDerive() {
 }
 
 function syncBarRender() {
+    _refreshSettingsUserCard();   // 同上：改动 / 同步开始 / 同步结束 / 出错都会走到这里
     const bar = $('sync-bar');
     if (!bar) return;
     const s = syncBarDerive();

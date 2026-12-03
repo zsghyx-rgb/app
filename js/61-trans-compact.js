@@ -217,8 +217,27 @@ function tmcInitEvents() {
     att.addEventListener('click', onAtt);
     att.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAtt(); } });
 
-    // 点别处：收起面板
-    document.addEventListener('click', e => { if (tmcOn() && !e.target.closest('#tmc-bar')) tmcClosePops(); });
+    // 点别处：只收起面板，这一次点击不再传给下面的分类 / 数字键盘 / 按钮（5.5.1）。
+    // 以前这里在冒泡阶段收起面板，同一次点击还会继续落到下面的分类上，把分类改掉。
+    // 现在在捕获阶段拦截：pointerdown 时就收起并吞掉，随后的 click 也吞掉（数字键盘用 pointerdown，不拦它会被穿透）。
+    const popIsOpen = () => ['tmc-pop-date', 'tmc-pop-att'].some(id => { const el = $(id); return !!el && el.classList.contains('open'); });
+    const outsideBar = e => !!e.target && e.target.nodeType === 1 && !e.target.closest('#tmc-bar');
+    let swallowArmed = false, swallowUntil = 0;
+    const eat = e => { e.stopPropagation(); e.preventDefault(); };
+    document.addEventListener('pointerdown', e => {
+        if (!tmcOn() || !popIsOpen() || !outsideBar(e)) return;
+        swallowArmed = true;
+        eat(e);
+        tmcClosePops();
+    }, true);
+    const endSwallowPress = () => { if (swallowArmed) { swallowArmed = false; swallowUntil = Date.now() + 400; } };
+    document.addEventListener('pointerup', endSwallowPress, true);
+    document.addEventListener('pointercancel', endSwallowPress, true);
+    document.addEventListener('click', e => {
+        if (!tmcOn() || !outsideBar(e)) return;
+        if (swallowArmed || Date.now() < swallowUntil) { swallowArmed = false; swallowUntil = 0; eat(e); return; }   // 这次点击是用来收面板的
+        if (popIsOpen()) { eat(e); tmcClosePops(); }                                                                 // 没有 pointer 事件时（键盘 / 老浏览器）的兜底
+    }, true);
 
     // 点备注 / 标签（或系统键盘模式下的金额）：备注条 / 标签条悬浮到“可视区底部”，紧贴系统键盘上沿；联想列表和提示向上弹出（css/45）。
     // 做法：聚焦时给弹窗加 .tmc-typing（标签输入再加 .tmc-typing-tags），把“键盘顶部到屏幕底部的距离”写进 --tmc-kbb：

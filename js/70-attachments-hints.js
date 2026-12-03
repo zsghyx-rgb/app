@@ -1,5 +1,5 @@
 // @file js/70-attachments-hints.js
-// 备注相似度提示、历史分类匹配、附件(图片压缩/上传/缩略图)、历史分类检查、筛选面板开关。
+// 备注相似度提示、历史分类匹配、附件(图片压缩/上传/缩略图)、分类历史校对（分组勾选 / 应用 / 撤销）、筛选面板开关。
 
 /**
  * 计算两个字符串的相似度分（0~10）
@@ -27,7 +27,9 @@ function descSimilarityScore(a, b) {
  * 返回 { category, accountId, count } 或 null
  */
 function findBestCategoryFromHistory(desc, type) {
-    if (!desc || desc.trim().length < 2) return null;
+    // 比较前先去掉预设商家名（不分大小写）：只写了商家名 / 去掉后不足 2 个字，就不推荐
+    const q = stripMerchants(desc || '').trim();
+    if (q.length < 2) return null;
     const pool = transactions.filter(t =>
         !t.isTransfer && t.ownerName === currentUserName && t.desc && t.category
     );
@@ -35,7 +37,7 @@ function findBestCategoryFromHistory(desc, type) {
 
     const catScores = {};
     pool.forEach(t => {
-        const score = descSimilarityScore(desc, t.desc);
+        const score = descSimilarityScore(q, stripMerchants(t.desc));
         if (score === 0) return;
         if (type === 'expense' && !categories.expense.includes(t.category)) return;
         if (type === 'income'  && !categories.income.includes(t.category))  return;
@@ -312,155 +314,227 @@ function applyDescHint(catId, category) {
     catGridSync(catId, 'cat-grid-' + catId);
 }
 /**
- * 自动校对：基于历史记忆，检测分类与相似备注不一致的交易
- *
- * 两种问题：
- *  1. 孤立分类：分类已不在当前分类列表里（被删/改名过）。会根据这批交易的备注，
- *     用和「新增交易界面识别推荐分类」相同的逻辑（findBestCategoryFromHistory）
- *     给出一个建议分类，用户可以一键应用，也可以手动输入别的。
- *  2. 相似备注但分类不一致：同/近似备注历史上大多数都归到 A，这一笔却归到 B，
- *     给出建议分类，用户确认后一键修改。
+ * 分类历史校对（5.4.1 重写）：先分析、再一次列出来让你勾选，不再逐条弹窗。
+ * 点“自动校对”后进入 设置 › 分类管理 › 分类历史校对 页面，两类问题合成“组”，每组一次决定：
+ *  1. 孤立分类：分类已不在当前分类列表里（被删/改名过）。同一个孤立分类算一组；建议分类用和“新增交易时识别推荐分类”
+ *     相同的逻辑（findBestCategoryFromHistory）按备注算。拆分交易的分录里的孤立分类也会查出来。
+ *  2. 相似备注但分类不一致：同 / 近似备注（已忽略商家名）历史上大多归到 A，这一笔却归到 B。同备注、同当前分类、同建议的合成一组。
+ * 每组有勾选框和“改为”下拉（默认建议分类，可改选别的）；点“应用所选”后一次性修改，并给一个“撤销”提示。
+ * 改分类时必须同时更新记录的 updatedAt（见 docs/architecture/state.md）：同步冲突按 updatedAt 比新旧，
+ * 不更新的话，另一台改过同一笔的旧设备会把这次修改覆盖掉。拆分交易还要连分录一起改（统计和预算读的是分录的分类）。
  */
-async function checkHistoryCategories() {
-    const suspects = [];
+let _catCheckGroups = [];
 
-    // ── 第一步：孤立分类（优先级最高，排在最前）──
-    const allValidCats = new Set([...categories.expense, ...categories.income]);
-    const orphanTrans = transactions.filter(t =>
-        !t.isTransfer && t.ownerName === currentUserName && !t._isBaseline && t.category &&
-        !allValidCats.has(t.category)
-    );
-    // 去重：同一个孤立分类只提示一次
-    const orphanGroups = {};
-    orphanTrans.forEach(t => {
-        if (!orphanGroups[t.category]) orphanGroups[t.category] = [];
-        orphanGroups[t.category].push(t);
+/** 只分析、不修改任何数据：返回 [{ id, kind:'orphan'|'similar', type, fromCat, desc, suggested, evidence, rows:[{id,date,desc,amount}] }] */
+function buildCategoryCheckGroups() {
+    const allValid = new Set([...categories.expense, ...categories.income]);
+    const mine = transactions.filter(t => !t.isTransfer && t.ownerName === currentUserName && !t._isBaseline);
+    const rowOf = (t, desc) => ({ id: String(t.id), date: t.date || '', desc: desc || t.desc || '', amount: Math.abs(Number(t.amount) || 0) });
+    const orphanGroups = [];
+
+    // ── 第一步：孤立分类（含拆分分录里的）──
+    const orphanMap = new Map();
+    mine.forEach(t => {
+        const isSplit = !!(t.items && t.items.length > 1);
+        const names = new Set();
+        if (t.category && !allValid.has(t.category)) names.add(t.category);
+        if (isSplit) t.items.forEach(it => { if (it.category && !allValid.has(it.category)) names.add(it.category); });
+        const type = t.amount > 0 ? 'income' : 'expense';
+        names.forEach(name => {
+            const key = type + '|' + name;
+            let g = orphanMap.get(key);
+            if (!g) { g = { kind: 'orphan', type, fromCat: name, desc: '', rows: [], _descs: [] }; orphanMap.set(key, g); orphanGroups.push(g); }
+            const descs = isSplit ? t.items.filter(it => it.category === name).map(it => it.desc || t.desc) : [t.desc];
+            g.rows.push(rowOf(t, descs.find(Boolean)));
+            descs.forEach(d => g._descs.push(d));
+        });
     });
-    Object.entries(orphanGroups).forEach(([orphanCat, txList]) => {
-        // 给孤立分类算一个建议：对这批交易逐条用备注查历史推荐，
-        // 再按「被推荐的分类」出现次数聚合，取最多的那个作为建议。
-        const type = txList[0].amount > 0 ? 'income' : 'expense';
+    orphanGroups.forEach(g => {
+        // 对这批交易逐条用备注查历史推荐，再按“被推荐的分类”出现次数聚合，取最多的作为建议
         const suggCounts = {};
-        txList.forEach(t => {
-            const r = findBestCategoryFromHistory(t.desc, type);
+        g._descs.forEach(d => {
+            const r = findBestCategoryFromHistory(d, g.type);
             if (r && r.category) suggCounts[r.category] = (suggCounts[r.category] || 0) + 1;
         });
-        let suggested = null, suggHits = 0;
-        Object.entries(suggCounts).forEach(([c, n]) => { if (n > suggHits) { suggested = c; suggHits = n; } });
-        suspects.push({ isOrphan: true, orphanCat, txList, type, t: txList[0], suggested, suggHits });
+        let best = null, hits = 0;
+        Object.entries(suggCounts).forEach(([c, n]) => { if (n > hits) { best = c; hits = n; } });
+        g.suggested = best;
+        g.evidence = best ? `${hits} 条备注指向「${best}」` : '';
+        delete g._descs;
     });
 
     // ── 第二步：相似备注但分类不一致 ──
-    const myTrans = transactions.filter(t =>
-        !t.isTransfer && !t._isBaseline && t.ownerName === currentUserName && t.desc && !(t.items && t.items.length > 1)
-    );
+    // 备注比较用“去掉预设商家名后”的备注，先算一遍存起来（下面是两两比较，别在内层反复算）
+    const myTrans = mine.filter(t => t.desc && !(t.items && t.items.length > 1));
+    const strippedDesc = new Map(myTrans.map(x => [x, stripMerchants(x.desc).trim()]));
+    const similarMap = new Map();
     myTrans.forEach(t => {
+        const sd = strippedDesc.get(t);
+        if (!sd) return;                                           // 备注只有商家名：没有可比的内容
+        if (t.category && !allValid.has(t.category)) return;       // 孤立分类已在第一步处理，不重复出现
         const type = t.amount > 0 ? 'income' : 'expense';
-        const pool = myTrans.filter(x => x !== t && x.category && !(x.items && x.items.length > 1));
-        const catScores = {};
-        pool.forEach(x => {
-            const score = descSimilarityScore(t.desc, x.desc);
+        const catScores = {}, catCounts = {};
+        myTrans.forEach(x => {
+            if (x === t || !x.category) return;
+            const score = descSimilarityScore(sd, strippedDesc.get(x));
             if (score === 0) return;
             if (type === 'expense' && !categories.expense.includes(x.category)) return;
             if (type === 'income'  && !categories.income.includes(x.category))  return;
             catScores[x.category] = (catScores[x.category] || 0) + score;
+            catCounts[x.category] = (catCounts[x.category] || 0) + 1;
         });
         if (Object.keys(catScores).length === 0) return;
         const [bestCat, bestScore] = Object.entries(catScores).sort((a, b) => b[1] - a[1])[0];
         const currentScore = catScores[t.category] || 0;
-        if (bestCat !== t.category && bestScore >= 5 && bestScore > currentScore * 1.5) {
-            suspects.push({ isOrphan: false, t, type, suggested: bestCat, bestScore });
+        if (bestCat === t.category || bestScore < 5 || bestScore <= currentScore * 1.5) return;
+        const key = sd.toLowerCase() + '\u0001' + (t.category || '') + '\u0001' + bestCat;
+        let g = similarMap.get(key);
+        if (!g) {
+            const cur = catCounts[t.category] || 0;
+            g = { kind: 'similar', type, fromCat: t.category || '', desc: sd, suggested: bestCat, rows: [],
+                  evidence: `相似备注里 ${catCounts[bestCat]} 条是「${bestCat}」` + (cur ? `，${cur} 条是「${t.category}」` : '') };
+            similarMap.set(key, g);
         }
+        g.rows.push(rowOf(t));
     });
+    const similarGroups = [...similarMap.values()].sort((a, b) => b.rows.length - a.rows.length);
 
-    if (suspects.length === 0) { uiAlert('校对完成，所有分类都正常。'); return; }
+    const groups = orphanGroups.concat(similarGroups);
+    groups.forEach((g, i) => { g.id = 'g' + i; });
+    return groups;
+}
 
-    const orphanCount = suspects.filter(s => s.isOrphan).length;
-    const suggCount   = suspects.filter(s => !s.isOrphan).length;
-    const withSugg    = suspects.filter(s => s.suggested).length;
-    let summary = `发现 ${suspects.length} 条需处理：`;
-    if (orphanCount) summary += `\n⚠️ ${orphanCount} 个孤立分类（不在分类列表中）`;
-    if (suggCount)   summary += `\n💡 ${suggCount} 条建议修改`;
-    if (withSugg)    summary += `\n（其中 ${withSugg} 条已根据备注算出建议分类，可一键应用）`;
-    if (!(await uiConfirm(summary + '\n\n点「开始处理」后逐条确认。', { title: '分类历史校对', okText: '开始处理' }))) return;
+/** 把一笔交易里的 fromCat 改成 toCat。成功返回 true 并把改前的样子记进 log（供撤销）；已经被改过（分类不再是 fromCat）返回 false。 */
+function applyCategoryGroupToTx(t, g, toCat, now, log) {
+    if (!t || !toCat || toCat === g.fromCat) return false;
+    const isSplit = !!(t.items && t.items.length > 1);
+    const topHit = t.category === g.fromCat;
+    const itemHit = !!(t.items && t.items.some(it => it.category === g.fromCat));
+    if (!topHit && !itemHit) return false;                 // 在分析之后被改过（比如同步来了别的设备的修改）：不动
+    if (g.kind === 'similar' && isSplit) return false;
+    const entry = { id: String(t.id), category: t.category, itemCats: t.items ? t.items.map(it => it.category) : null };
+    if (t.items) t.items.forEach(it => { if (it.category === g.fromCat) it.category = toCat; });
+    if (isSplit) t.category = t.items[0].category;          // 拆分交易顶层分类是 items[0] 的缓存
+    else if (topHit) t.category = toCat;
+    t.updatedAt = Math.max(now, (Number(t.updatedAt) || 0) + 1);   // 必须更新：同步冲突按它比新旧
+    entry.after = t.category;
+    log.push(entry);
+    return true;
+}
 
-    let updated = 0;
-    for (let i = 0; i < suspects.length; i++) {
-        const s = suspects[i];
+/** 撤销：把 log 里的交易改回去（同样更新 updatedAt，这样撤销也会同步出去）。分类已经被别的修改动过的不回退。 */
+function undoCategoryChanges(log) {
+    const byId = new Map(transactions.map(t => [String(t.id), t]));
+    const now = Date.now();
+    let n = 0;
+    log.forEach(e => {
+        const t = byId.get(e.id);
+        if (!t || t.category !== e.after) return;
+        t.category = e.category;
+        if (e.itemCats && t.items) t.items.forEach((it, i) => { if (i < e.itemCats.length) it.category = e.itemCats[i]; });
+        t.updatedAt = Math.max(now, (Number(t.updatedAt) || 0) + 1);
+        n++;
+    });
+    if (n > 0) { saveUserData(); triggerAutoSave(); renderAllTransactions(); renderStats(); }
+    return n;
+}
 
-        if (s.isOrphan) {
-            // 孤立分类：有建议就先问「改为建议分类？」；没有建议或用户拒绝就退回手动输入
-            const validList = (s.type === 'expense' ? categories.expense : categories.income).join('、');
-            let applied = false;
+async function checkHistoryCategories() {
+    _catCheckGroups = buildCategoryCheckGroups();
+    if (_catCheckGroups.length === 0) { uiAlert('校对完成，所有分类都正常。'); return; }
+    renderCategoryCheck();
+    showSettingsSubpage('cat-check');
+}
 
-            if (s.suggested) {
-                const useSugg = await uiConfirm(
-                    `【${i + 1}/${suspects.length}】孤立分类\n\n` +
-                    `分类名称：「${s.orphanCat}」（已不在分类列表中）\n` +
-                    `涉及交易：${s.txList.length} 条\n` +
-                    (s.suggHits ? `备注识别：${s.suggHits} 条交易备注指向「${s.suggested}」\n` : '') +
-                    `\n💡 建议改为：「${s.suggested}」`,
-                    { title: '修正孤立分类', okText: `改为「${s.suggested}」`, cancelText: '手动输入' }
-                );
-                if (useSugg) {
-                    s.txList.forEach(t => { t.category = s.suggested; });
-                    updated += s.txList.length;
-                    applied = true;
-                }
-            }
+function renderCategoryCheck() {
+    const box = $('cat-check-body');
+    if (!box) return;
+    const groups = _catCheckGroups;
+    const total = groups.reduce((s, g) => s + g.rows.length, 0);
+    const applyBtn = '<button type="button" class="btn btn-primary btn-sm cc-apply-btn" onclick="applyCategoryCheck()">应用所选</button>';
+    let html = `<div class="d-flex align-items-center justify-content-between gap-2 mb-2">` +
+        `<span class="small text-muted">${groups.length} 组 · ${total} 条</span>` +
+        `<span class="d-flex align-items-center gap-2">` +
+        `<span class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" onclick="catCheckSelectAll(true)">全选</button>` +
+        `<button type="button" class="btn btn-outline-secondary" onclick="catCheckSelectAll(false)">全不选</button></span>${applyBtn}</span></div>`;
+    groups.forEach(g => {
+        const opts = ['<option value="">选择分类…</option>'].concat((categories[g.type] || []).map(c =>
+            `<option value="${_escHtml(c)}"${c === g.suggested ? ' selected' : ''}>${_escHtml(c)}</option>`)).join('');
+        const title = g.kind === 'orphan'
+            ? `⚠️ 孤立分类「${_escHtml(g.fromCat)}」`
+            : `备注「${_escHtml(g.desc)}」`;
+        const sub = g.kind === 'orphan'
+            ? '已不在分类列表中'
+            : `当前分类：${_escHtml(g.fromCat || '（空）')}`;
+        const rows = g.rows.map(r =>
+            `<div class="d-flex justify-content-between gap-2"><span class="text-truncate">${_escHtml(r.date.slice(2))} ${_escHtml(r.desc)}</span><span class="flex-shrink-0">${r.amount.toFixed(2)}</span></div>`).join('');
+        html += `<div class="card shadow-sm mb-2"><div class="card-body py-2 px-3"><div class="d-flex align-items-start gap-2">` +
+            `<input class="form-check-input flex-shrink-0 mt-1" type="checkbox" id="cc-chk-${g.id}"${g.suggested ? ' checked' : ''} onchange="catCheckUpdate()" style="width:1.3em;height:1.3em;">` +
+            `<div class="flex-grow-1" style="min-width:0;">` +
+            `<div class="fw-semibold">${title} <span class="text-muted fw-normal small">· ${g.rows.length} 条</span></div>` +
+            `<div class="small text-muted">${sub}${g.evidence ? ' · ' + _escHtml(g.evidence) : ''}</div>` +
+            `<div class="d-flex align-items-center gap-2 mt-2"><span class="small flex-shrink-0">改为</span>` +
+            `<select class="form-select form-select-sm" id="cc-sel-${g.id}" onchange="catCheckSelChange('${g.id}')">${opts}</select></div>` +
+            `<details class="mt-2"><summary class="small text-muted">查看 ${g.rows.length} 条交易</summary>` +
+            `<div class="small mt-1" style="max-height:160px;overflow-y:auto;">${rows}</div></details>` +
+            `</div></div></div></div>`;
+    });
+    html += `<div class="d-grid mt-3">${applyBtn.replace('btn-sm', '')}</div>`;
+    box.innerHTML = html;
+    catCheckUpdate();
+}
 
-            if (!applied) {
-                // 手动输入：预填建议（若有）或原分类名
-                const newCat = await uiPrompt(
-                    `【${i + 1}/${suspects.length}】孤立分类\n\n` +
-                    `分类名称：「${s.orphanCat}」（已不在分类列表中）\n` +
-                    `涉及交易：${s.txList.length} 条\n\n` +
-                    `可选分类：\n${validList}\n\n` +
-                    `输入分类名后点确定修改，留空跳过。`,
-                    { title: '修正孤立分类', okText: '修改', input: { value: s.suggested || s.orphanCat } }
-                );
-                if (newCat && newCat.trim() && newCat.trim() !== s.orphanCat) {
-                    s.txList.forEach(t => { t.category = newCat.trim(); });
-                    updated += s.txList.length;
-                }
-            }
-        } else {
-            const typeLabel = s.t.amount > 0 ? '收入' : '支出';
-            // 给三个选择：改为建议分类 / 手动输入 / 跳过
-            const useSugg = await uiConfirm(
-                `【${i + 1}/${suspects.length}】分类建议\n\n` +
-                `日期：${s.t.date}\n备注：${s.t.desc}\n` +
-                `金额：${Math.abs(s.t.amount)} (${typeLabel})\n\n` +
-                `当前分类：${s.t.category}\n` +
-                `💡 建议改为：${s.suggested}` +
-                (s.bestScore ? `\n（历史相似备注 ${s.bestScore} 分指向此分类）` : ''),
-                { title: '分类建议', okText: `改为「${s.suggested}」`, cancelText: '手动输入' }
-            );
-            if (useSugg) {
-                s.t.category = s.suggested; updated++;
-            } else {
-                // 手动输入：预填建议分类
-                const manual = await uiPrompt(
-                    `备注：${s.t.desc}\n当前分类：${s.t.category}\n\n输入新的分类名（留空跳过）：`,
-                    { title: '手动修改分类', okText: '修改', cancelText: '跳过', input: { value: s.suggested } }
-                );
-                if (manual && manual.trim()) {
-                    s.t.category = manual.trim(); updated++;
-                }
-            }
-        }
+/** 当前被勾选且选了目标分类的组 */
+function _catCheckSelected() {
+    const out = [];
+    _catCheckGroups.forEach(g => {
+        const chk = $('cc-chk-' + g.id), sel = $('cc-sel-' + g.id);
+        if (chk && sel && chk.checked && sel.value) out.push({ g, to: sel.value });
+    });
+    return out;
+}
 
-        if (i > 0 && i % 10 === 0 && i < suspects.length - 1) {
-            if (!(await uiConfirm(`已处理 ${i + 1} 条，继续？`, { title: '继续校对', okText: '继续', cancelText: '停止' }))) break;
-        }
-    }
+function catCheckUpdate() {
+    const sel = _catCheckSelected();
+    const n = sel.reduce((s, x) => s + x.g.rows.length, 0);
+    document.querySelectorAll('#cat-check-body .cc-apply-btn').forEach(b => {
+        b.textContent = sel.length ? `应用所选（${n} 条）` : '应用所选';
+        b.disabled = sel.length === 0;
+    });
+}
 
-    if (updated > 0) {
-        saveUserData(); triggerAutoSave(); renderAllTransactions(); renderStats();
-        uiAlert(`校对完成，共修改 ${updated} 条记录。`);
-    } else {
-        uiAlert('校对结束，未做任何修改。');
-    }
+/** 给某一组选了目标分类就顺手勾上；选回“选择分类…”就取消勾选 */
+function catCheckSelChange(gid) {
+    const chk = $('cc-chk-' + gid), sel = $('cc-sel-' + gid);
+    if (chk && sel) chk.checked = !!sel.value;
+    catCheckUpdate();
+}
+
+function catCheckSelectAll(on) {
+    _catCheckGroups.forEach(g => {
+        const chk = $('cc-chk-' + g.id), sel = $('cc-sel-' + g.id);
+        if (chk && sel) chk.checked = on && !!sel.value;      // 没选目标分类的组不会被“全选”勾上
+    });
+    catCheckUpdate();
+}
+
+function applyCategoryCheck() {
+    const picked = _catCheckSelected();
+    if (picked.length === 0) { showToast('没有选中的项目', 'warning', 2000); return; }
+    const byId = new Map(transactions.map(t => [String(t.id), t]));
+    const log = [], now = Date.now();
+    let skipped = 0;
+    picked.forEach(({ g, to }) => g.rows.forEach(r => {
+        if (!applyCategoryGroupToTx(byId.get(r.id), g, to, now, log)) skipped++;
+    }));
+    if (log.length === 0) { uiAlert('选中的交易已经被改动过，没有需要修改的。'); return; }
+    saveUserData(); triggerAutoSave(); renderAllTransactions(); renderStats();
+    _catCheckGroups = [];
+    showSettingsSubpage('categories');
+    showUndo(`已修改 ${log.length} 条分类` + (skipped ? `（${skipped} 条已被改动，跳过）` : ''), () => {
+        const n = undoCategoryChanges(log);
+        showToast(`已撤销，${n} 条分类已恢复`, 'info', 2000);
+    }, 10000);
 }
 
 // ── 交易页搜索/筛选面板收起展开 ────────────────────────────

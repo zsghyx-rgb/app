@@ -470,6 +470,7 @@ function openEditTransfer(id) {
     }
     $('edit-transfer-date').value = tOut.date;
     $('trans-tab-bar').style.display = 'none';
+    transferPadInit(readOnly ? 'view' : 'edit');   // 数字键盘从转出金额开始；已有金额，第一次按数字替换它
     switchTransTab('transfer', true);
     // switchTransTab 会按“新增”重置标题；刚新增过转账再打开编辑时会显示成“新增转账”，所以在它之后再设一次
     $('editTransactionModalTitle').textContent = readOnly ? `查看转账（${tOut.ownerName}）` : '编辑转账';

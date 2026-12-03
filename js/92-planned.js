@@ -1,6 +1,56 @@
 // @file js/92-planned.js
 // 计划/周期交易：列表、新增/编辑/删除、手动与自动生成。
 
+// ── 计划的“下次日期 / 状态 / 已生成记录”（列表排序、卡片、历史弹窗共用同一套口径）──
+
+function _plDateStr(y, m, d) {   // m 为 0 基月份；d 超过当月天数时取当月最后一天（31 号的计划在 2 月落在 28/29 号）
+    const last = new Date(y, m + 1, 0).getDate();
+    const dd = Math.min(Math.max(parseInt(d) || 1, 1), last);
+    const dt = new Date(y, m, dd);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+// 这个计划已经生成过的交易：优先按 fromPlannedId；没有该字段的老记录，用“[计划] 名称”备注前缀兜底
+function getPlannedGeneratedTransactions(plan) {
+    const prefix = `[计划] ${plan.name}`;
+    return transactions.filter(t => {
+        if (t.fromPlannedId != null) return t.fromPlannedId === plan.id;
+        return t.ownerName === plan.ownerName && typeof t.desc === 'string' && t.desc.indexOf(prefix) === 0;
+    }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+
+function getNextGenerationDate(plan, now) {
+    now = now || new Date();
+    const todayStr = _plDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+    if (plan.recurrence && plan.recurrence !== 'monthly') return null;
+    if (plan.endDate && plan.endDate < todayStr) return null;
+    // 已经生成过的月份（含手动提前/补记的）：这些月份不再算“下次”
+    const doneMonths = new Set();
+    getPlannedGeneratedTransactions(plan).forEach(t => { if (t.date) doneMonths.add(String(t.date).slice(0, 7)); });
+    if (plan.lastGenerated) doneMonths.add(String(plan.lastGenerated).slice(0, 7));
+    // 起点 = 今天与开始日期里较晚的一个
+    const floor = (plan.startDate && plan.startDate > todayStr) ? plan.startDate : todayStr;
+    const fy = parseInt(floor.slice(0, 4)), fm = parseInt(floor.slice(5, 7)) - 1;
+    for (let i = 0; i < 60; i++) {   // 最多往后找 5 年，防止死循环
+        const cand = _plDateStr(fy, fm + i, plan.dayOfMonth);
+        if (cand < floor) continue;
+        if (doneMonths.has(cand.slice(0, 7))) continue;
+        if (plan.endDate && cand > plan.endDate) return null;
+        return cand;
+    }
+    return null;
+}
+
+// 'active' 进行中 / 'pending' 未开始 / 'ended' 已结束
+function getPlannedStatus(plan, now) {
+    now = now || new Date();
+    const todayStr = _plDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+    if (plan.endDate && plan.endDate < todayStr) return 'ended';
+    if (!getNextGenerationDate(plan, now)) return 'ended';
+    if (plan.startDate && plan.startDate > todayStr) return 'pending';
+    return 'active';
+}
+
 function renderPlannedTransactions() {
     const container = $('planned-list-container');
     if (!container) return;
@@ -9,44 +59,49 @@ function renderPlannedTransactions() {
         container.innerHTML = '<div class="alert alert-secondary">暂无计划交易，点击上方"新增计划"按钮创建。</div>';
         return;
     }
-    // 按“下次生成日期”从近到远排列：已结束/无法再生成的排在最后，再按开始日期。
-    const sortedPlans = [...userPlannedTransactions].sort((a, b) => {
-        const na = getNextGenerationDate(a);
-        const nb = getNextGenerationDate(b);
-        if (na && nb) return na.localeCompare(nb) || String(a.startDate || '').localeCompare(String(b.startDate || ''));
-        if (na) return -1;
-        if (nb) return 1;
-        return String(b.startDate || '').localeCompare(String(a.startDate || ''));
+    const now = new Date();
+    const rank = { active: 0, pending: 1, ended: 2 };
+    const items = userPlannedTransactions.map(plan => ({
+        plan, status: getPlannedStatus(plan, now), next: getNextGenerationDate(plan, now)
+    }));
+    // 进行中（下次生成日从近到远）→ 未开始（开始日从近到远）→ 已结束（结束日从近到远）；同日再按名称，保证顺序稳定
+    items.sort((a, b) => {
+        if (a.status !== b.status) return rank[a.status] - rank[b.status];
+        let c = 0;
+        if (a.status === 'ended') c = String(b.plan.endDate || b.plan.startDate || '').localeCompare(String(a.plan.endDate || a.plan.startDate || ''));
+        else c = String(a.next || '').localeCompare(String(b.next || ''));
+        return c || String(a.plan.name || '').localeCompare(String(b.plan.name || ''), 'zh') || (a.plan.id - b.plan.id);
     });
-    sortedPlans.forEach(plan => {
+    const badge = { active: '<span class="badge bg-success ms-2">进行中</span>', pending: '<span class="badge bg-info text-dark ms-2">未开始</span>', ended: '<span class="badge bg-secondary ms-2">已结束</span>' };
+    items.forEach(({ plan, status, next }) => {
         const acc = accounts.find(a => a.id == plan.accountId);
-        if (!acc) return;
-        const nextDate = getNextGenerationDate(plan);
-        const isActive = !plan.endDate || plan.endDate >= formatLocal(new Date());
+        const cur = acc ? acc.currency : 'RMB';
+        const sym = CURRENCY_SYMBOLS[cur] || '';
+        const hist = getPlannedGeneratedTransactions(plan);
+        const histSum = hist.reduce((n, t) => n + Math.abs(t.amount || 0), 0);
         const card = document.createElement('div');
-        card.className = 'card mb-3 shadow-sm';
+        card.className = 'card mb-3 shadow-sm' + (status === 'ended' ? ' opacity-75' : '');
         card.innerHTML = `
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start">
-                    <div class="flex-grow-1">
-                        <h6 class="mb-2"><i class="bi bi-calendar-event text-primary"></i> ${plan.name}
-                            ${isActive ? '<span class="badge bg-success ms-2">进行中</span>' : '<span class="badge bg-secondary ms-2">已结束</span>'}
-                        </h6>
+                    <div class="flex-grow-1" style="min-width:0;">
+                        <h6 class="mb-2"><i class="bi bi-calendar-event text-primary"></i> ${_escHtml(plan.name)}${badge[status]}</h6>
                         <div class="row g-2 small text-muted mb-2">
-                            <div class="col-auto"><i class="bi bi-arrow-repeat"></i> 每月 ${plan.dayOfMonth} 号</div>
-                            <div class="col-auto"><i class="bi bi-wallet2"></i> ${acc.name}</div>
-                            <div class="col-auto"><i class="bi bi-tag"></i> ${plan.category}</div>
-                            <div class="col-auto fw-bold ${plan.type === 'expense' ? 'text-danger' : 'text-success'}">${CURRENCY_SYMBOLS[acc.currency]}${formatAmount(Math.abs(plan.amount), acc.currency)}</div>
+                            <div class="col-auto"><i class="bi bi-arrow-repeat"></i> 每月 ${_escHtml(plan.dayOfMonth)} 号</div>
+                            <div class="col-auto"><i class="bi bi-wallet2"></i> ${acc ? _escHtml(acc.name) : '<span class="text-danger">账户已删除</span>'}</div>
+                            <div class="col-auto"><i class="bi bi-tag"></i> ${_escHtml(plan.category)}</div>
+                            <div class="col-auto fw-bold ${plan.type === 'expense' ? 'text-danger' : 'text-success'}">${sym}${formatAmount(Math.abs(plan.amount), cur)}</div>
                         </div>
                         <div class="small text-muted">
                             <i class="bi bi-calendar-check"></i>
-                            ${nextDate ? `下次生成: ${nextDate} | ` : ''}开始: ${plan.startDate}${plan.endDate ? ` | 结束: ${plan.endDate}` : ' | 无限期'}
+                            ${next ? `下次生成: ${next} | ` : ''}开始: ${_escHtml(plan.startDate)}${plan.endDate ? ` | 结束: ${_escHtml(plan.endDate)}` : ' | 无限期'}
                         </div>
-                        ${plan.lastGenerated ? `<div class="small text-success mt-1"><i class="bi bi-check-circle"></i> 上次生成: ${plan.lastGenerated}</div>` : ''}
-                        ${plan.desc ? `<div class="small mt-1"><i class="bi bi-file-text"></i> ${plan.desc}</div>` : ''}
+                        ${hist.length ? `<div class="small text-success mt-1"><i class="bi bi-check-circle"></i> 已生成 ${hist.length} 笔 · 合计 ${sym}${formatAmount(histSum, cur)} · 最近 ${_escHtml(hist[0].date)}</div>` : '<div class="small text-muted mt-1"><i class="bi bi-dash-circle"></i> 尚未生成过交易</div>'}
+                        ${plan.desc ? `<div class="small mt-1"><i class="bi bi-file-text"></i> ${_escHtml(plan.desc)}</div>` : ''}
                     </div>
-                    <div class="btn-group">
-                        ${isActive ? `<button class="btn btn-sm btn-outline-success" onclick="manualGeneratePlanned(${plan.id})"><i class="bi bi-play-fill"></i></button>` : ''}
+                    <div class="btn-group ms-2 flex-shrink-0">
+                        <button class="btn btn-sm btn-outline-secondary" title="历史记录" onclick="openPlannedHistory(${plan.id})"><i class="bi bi-clock-history"></i></button>
+                        ${(status !== 'ended' && acc) ? `<button class="btn btn-sm btn-outline-success" title="立即生成" onclick="manualGeneratePlanned(${plan.id})"><i class="bi bi-play-fill"></i></button>` : ''}
                         <button class="btn btn-sm btn-outline-primary" onclick="openEditPlanned(${plan.id})"><i class="bi bi-pencil"></i></button>
                         <button class="btn btn-sm btn-outline-danger" onclick="deletePlanned(${plan.id})"><i class="bi bi-trash"></i></button>
                     </div>
@@ -54,6 +109,41 @@ function renderPlannedTransactions() {
             </div>`;
         container.appendChild(card);
     });
+}
+
+// 历史记录弹窗：列出该计划已生成的交易；点一笔会关掉弹窗并打开那笔交易
+function openPlannedHistory(id) {
+    const plan = plannedTransactions.find(p => p.id === id);
+    if (!plan) return;
+    const acc = accounts.find(a => a.id == plan.accountId);
+    const cur = acc ? acc.currency : 'RMB';
+    const sym = CURRENCY_SYMBOLS[cur] || '';
+    const hist = getPlannedGeneratedTransactions(plan);
+    $('plannedHistoryTitle').textContent = `「${plan.name}」的生成记录`;
+    const next = getNextGenerationDate(plan);
+    const sum = hist.reduce((n, t) => n + Math.abs(t.amount || 0), 0);
+    $('plannedHistorySummary').innerHTML = `共 ${hist.length} 笔 · 合计 ${sym}${formatAmount(sum, cur)}${next ? ` · 下次 ${_escHtml(next)}` : ''}`;
+    const list = $('plannedHistoryList');
+    if (!hist.length) {
+        list.innerHTML = '<div class="text-muted small text-center py-4">还没有按这个计划生成过交易</div>';
+    } else {
+        list.innerHTML = hist.map(t => {
+            const a = accounts.find(x => x.id == t.accountId);
+            const c = a ? a.currency : cur;
+            return `<div class="d-flex justify-content-between align-items-center py-2 border-bottom" style="cursor:pointer;" onclick="openPlannedHistoryTx(${_escHtml(JSON.stringify(t.id))})">
+                <div style="min-width:0;"><div class="fw-bold small">${_escHtml(t.date)}</div>
+                    <div class="text-muted" style="font-size:0.75rem;">${a ? _escHtml(a.name) : '账户已删除'} · ${_escHtml(t.category || '')}</div></div>
+                <div class="fw-bold ${t.type === 'expense' ? 'text-danger' : 'text-success'}">${CURRENCY_SYMBOLS[c] || ''}${formatAmount(Math.abs(t.amount), c)}</div>
+            </div>`;
+        }).join('');
+    }
+    bootstrap.Modal.getOrCreateInstance($('plannedHistoryModal')).show();
+}
+
+function openPlannedHistoryTx(txId) {
+    const modalEl = $('plannedHistoryModal');
+    modalEl.addEventListener('hidden.bs.modal', () => { openEditTransaction(txId); }, { once: true });
+    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
 }
 
 function updatePlannedCategories() {
@@ -217,18 +307,4 @@ async function generateTransactionFromPlan(plan, targetDate, amountOverride) {
     saveUserData(); triggerAutoSave(); loadAllData(); filterUserData();
     displayedTransactionCount = 100; renderAllTransactions(); renderAccounts(); renderPlannedTransactions();
     showToast(`已按计划「${plan.name}」生成 ${targetDate} 的交易`, 'success', 2600);
-}
-
-function getNextGenerationDate(plan) {
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    if (plan.endDate && plan.endDate < todayStr) return null;
-    if (plan.recurrence === 'monthly') {
-        const nextDate = new Date(today.getFullYear(), today.getMonth(), plan.dayOfMonth);
-        const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        if (nextDate < todayMidnight) nextDate.setMonth(nextDate.getMonth() + 1);
-        const nextDateStr = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-${String(nextDate.getDate()).padStart(2, '0')}`;
-        return nextDateStr >= plan.startDate ? nextDateStr : null;
-    }
-    return null;
 }

@@ -103,6 +103,7 @@ function incConfigPayload(d) {
         exchangeRates: d.exchangeRates || null,
         budgets: d.budgets || [],
         categoryIcons: d.categoryIcons || {},
+        merchants: Array.isArray(d.merchants) ? d.merchants : [],
         userPins: d.userPins || {},
         configUpdatedAt: d.configUpdatedAt || 0
     };
@@ -298,6 +299,8 @@ function incApplyConfig(data, cfg) {
     data.exchangeRates = cfg.exchangeRates || data.exchangeRates;
     data.budgets = cfg.budgets || [];
     data.categoryIcons = cfg.categoryIcons || {};
+    // 旧版本推上来的配置没有 merchants 字段：此时保留本机已有的，不要清空
+    data.merchants = Array.isArray(cfg.merchants) ? cfg.merchants : (data.merchants || []);
     data.userPins = cfg.userPins || data.userPins || {};
     data.configUpdatedAt = cfg.configUpdatedAt || 0;
     (data.users || []).forEach(u => incEnsureUserSlot(data, u));
@@ -665,6 +668,7 @@ function incReloadGlobals() {
     categories    = inMemoryLoadedData.categories    || DEFAULT_CATEGORIES;
     exchangeRates = inMemoryLoadedData.exchangeRates || DEFAULT_RATES;
     categoryIcons = inMemoryLoadedData.categoryIcons || {};
+    merchants     = inMemoryLoadedData.merchants     || [];
     budgets       = inMemoryLoadedData.budgets       || [];
     userPins      = inMemoryLoadedData.userPins      || {};
     if (inMemoryLoadedData.users && inMemoryLoadedData.users.length) dataUsers = inMemoryLoadedData.users;
@@ -722,6 +726,7 @@ async function incSync(manual = false, forcePush = false) {
         showToast('同步失败：' + err.message, 'error', 0);
     } finally {
         driveIsSyncing = false;
+        if (typeof _refreshSettingsUserCard === 'function') _refreshSettingsUserCard();
         // 同步期间又改过数据：不能因为这次同步结束就认为“已全部上传”，再排一次自动同步
         if (_editSeq !== seqAtStart) {
             hasUnsavedChanges = true;
@@ -773,6 +778,7 @@ async function incBackgroundSync() {
         showToast('同步失败：' + msg, 'error', 0);
     } finally {
         driveIsSyncing = false;
+        if (typeof _refreshSettingsUserCard === 'function') _refreshSettingsUserCard();
         // 同步结束后再检查进入提醒（若登录时已检查过，函数内部会直接返回）
         if (typeof checkEntryReminders === 'function') setTimeout(checkEntryReminders, 400);
     }
@@ -781,7 +787,7 @@ async function incBackgroundSync() {
 /* ── 首次加载（本机没有缓存）：输入密码 → 全量拉取 → 解密 ── */
 function incAssemble(rows, pw) {
     const dec = incDecryptRows(rows, pw);
-    const data = { users: [], allUserData: {}, categories: null, exchangeRates: null, budgets: [], categoryIcons: {}, userPins: {}, configUpdatedAt: 0, deletedLog: [] };
+    const data = { users: [], allUserData: {}, categories: null, exchangeRates: null, budgets: [], categoryIcons: {}, merchants: [], userPins: {}, configUpdatedAt: 0, deletedLog: [] };
     const state = { lastSeq: 0, synced: {} };
     let hasConfig = false;
     dec.sort((a, b) => a.row.seq - b.row.seq).forEach(({ row, rec }) => {

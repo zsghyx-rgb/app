@@ -98,6 +98,7 @@ function toggleOfflineMode() {
     offlineMode = !offlineMode;
     localStorage.setItem('APP_offline_mode', offlineMode ? 'true' : 'false');
     initOfflineModeUI();
+    if (typeof _refreshSettingsUserCard === 'function') _refreshSettingsUserCard();
 
     // 切换数据来源时先清空当前会话，再从缓存或云端重新加载
     window._driveMode = false;

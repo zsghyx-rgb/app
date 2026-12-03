@@ -141,7 +141,7 @@ async function renameUser(oldName) {
         let moved = 0;
         try { moved = (await incRenameOwnerEverywhere(oldName, trimmed)).moved; }
         catch (e) { console.warn('[rename] 云端改名未完成', e); }
-        finally { driveIsSyncing = false; }
+        finally { driveIsSyncing = false; if (typeof _refreshSettingsUserCard === 'function') _refreshSettingsUserCard(); }
         if (moved) syncToDrive(false);
         if (typeof syncLineRender === 'function') syncLineRender();
     })();

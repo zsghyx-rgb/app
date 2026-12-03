@@ -106,6 +106,9 @@ $('edit-transaction-form').addEventListener('submit', async (e) => {
 
 $('edit-transfer-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    commitTransAmount();                       // 金额框里如果是算式 (12+8.5)，先算成数字
+    const keepOpenReq = _transKeepOpen;        // 键盘里的“再记”：保存后窗口不关
+    _transKeepOpen = false;
     const mode = $('edit-transfer-mode').value;
     const newDate = $('edit-transfer-date').value;
     const newFromId = $('edit-transfer-from').value;
@@ -143,13 +146,22 @@ $('edit-transfer-form').addEventListener('submit', (e) => {
         displayedTransactionCount = 100; renderAllTransactions(); renderAccounts();
         // 若在账户详情页，只刷新内容（不触发switchTab，保持modal开着）
         if (currentDetailAccountId) refreshDetailContent(currentDetailAccountId);
+        // 数字键盘模式：和支出 / 收入一致——“保存”保存后关闭窗口，“再记”保存后留着；系统键盘模式保持原来的行为（保存后留着）
+        const stayOpen = _padMode !== 'pad' || keepOpenReq;
+        if ($('view-stats').classList.contains('active-view')) renderStats();
+        if (!stayOpen) {
+            if (verboseToast) showToast('已添加', 'success', 1500);
+            bootstrap.Modal.getInstance($('editTransactionModal')).hide();
+            maybeReturnToDetail();
+            return;
+        }
         // 保持模态窗打开，清空金额/备注，不聚焦
         $('edit-transfer-amount-out').value = '';
         $('edit-transfer-amount-in').value = '';
         $('edit-transfer-desc').value = '';
         resetTransferFeeUI();
-        if (verboseToast) showToast('已添加', 'success', 1500);
-        if ($('view-stats').classList.contains('active-view')) renderStats();
+        amountPadReset();             // 键盘回到可用状态，下一笔从转出金额开始
+        if (verboseToast) showToast(keepOpenReq ? '已添加，继续记下一笔' : '已添加', 'success', 1500);
     } else {
         const id = parseFloat($('edit-transfer-id').value);
         const tOut = transactions.find(x => x.id === id);

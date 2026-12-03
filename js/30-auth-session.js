@@ -73,6 +73,7 @@ function onDataLoaded() {
     // 预算数据：全局共享（不分用户），跟随主数据文件一起加载
     budgets = inMemoryLoadedData.budgets || [];
     categoryIcons = inMemoryLoadedData.categoryIcons || {};
+    merchants = inMemoryLoadedData.merchants || [];
     userPins = inMemoryLoadedData.userPins || {};
 
     // 确保 allUserData 存在
@@ -560,6 +561,7 @@ function reconcileGlobalsFromMemory() {
         if (mem.exchangeRates) exchangeRates = mem.exchangeRates;
         if (mem.budgets) budgets = mem.budgets;
         if (mem.categoryIcons) categoryIcons = mem.categoryIcons;
+        if (Array.isArray(mem.merchants)) merchants = mem.merchants;
         if (mem.userPins) userPins = mem.userPins;
         if (mem.users && mem.users.length) dataUsers = mem.users;
         _configUpdatedAt = mem.configUpdatedAt;
@@ -588,6 +590,7 @@ function saveUserData() {
     inMemoryLoadedData.exchangeRates = exchangeRates;
     inMemoryLoadedData.budgets = budgets;
     inMemoryLoadedData.categoryIcons = categoryIcons;
+    inMemoryLoadedData.merchants = merchants;
     inMemoryLoadedData.configUpdatedAt = _configUpdatedAt;
     // 写回前内存里有、写回后没有的 = 用户显式删除，登记后才会向云端发墓碑；重新出现的（撤销）从登记里移除
     _registerDeletions(idsBefore, _memRecordIds());

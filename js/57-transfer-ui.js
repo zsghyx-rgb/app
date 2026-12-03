@@ -79,6 +79,14 @@ function convertBetweenCurrencies(amt, fromCur, toCur) {
     return amt * rf / rt;
 }
 
+// 转账金额框里可能是算式（数字键盘支持 + −，如 12+8.5）：有运算符就按算式求值，否则按普通数字读。无法解析返回 NaN
+function _trNum(el) {
+    if (!el) return NaN;
+    const v = el.value;
+    if (typeof _hasOperator === 'function' && _hasOperator(v)) return evalAmountExpr(v);
+    return parseFloat(v);
+}
+
 function _transferMoney(sym, n) { return `${sym}${n.toFixed(2)}`; }
 
 function _transferFeeValue() {
@@ -107,7 +115,7 @@ function refreshTransferLayout() {
     const hint = $('transfer-rate-hint');
     if (hint) {
         hint.innerHTML = '';
-        const out = parseFloat($('edit-transfer-amount-out').value);
+        const out = _trNum($('edit-transfer-amount-out'));
         if (cross && !isNaN(out) && out > 0) {
             const est = convertBetweenCurrencies(out, from.currency, to.currency);
             if (est != null) hint.innerHTML = `参考汇率约 ${symIn}${est.toFixed(2)}`
@@ -124,8 +132,8 @@ function refreshTransferLayout() {
     // 合计提示
     const tip = $('transfer-total-hint');
     if (tip) {
-        const out = parseFloat($('edit-transfer-amount-out').value);
-        const inn = parseFloat($('edit-transfer-amount-in').value);
+        const out = _trNum($('edit-transfer-amount-out'));
+        const inn = _trNum($('edit-transfer-amount-in'));
         if (!isNaN(out) && out > 0 && from && to) {
             const inAmt = cross ? inn : out;
             let txt = (fee > 0 && !isNaN(fee))
@@ -138,6 +146,8 @@ function refreshTransferLayout() {
             tip.style.display = 'none';
         }
     }
+    // 跨币种 / 同币种变了（转入金额框出现或消失）：数字键盘填的目标和高亮要跟着变
+    if (typeof amountPadSync === 'function' && typeof _transferActive === 'function' && _transferActive()) amountPadSync();
 }
 
 // 记录当前“转出币种>转入币种”组合；组合变化（换了账户）时，转入金额要按新汇率重新估算
@@ -156,7 +166,7 @@ function autoEstimateTransferIn() {
     const inEl = $('edit-transfer-amount-in');
     if (!from || !to || from.currency === to.currency || !inEl) return;
     if (inEl.value !== '' && inEl.dataset.auto !== '1') return;
-    const out = parseFloat($('edit-transfer-amount-out').value);
+    const out = _trNum($('edit-transfer-amount-out'));
     if (isNaN(out) || out <= 0) { if (inEl.dataset.auto === '1') inEl.value = ''; return; }
     const est = convertBetweenCurrencies(out, from.currency, to.currency);
     if (est != null) { inEl.value = est.toFixed(2); inEl.dataset.auto = '1'; }

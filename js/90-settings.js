@@ -219,6 +219,7 @@ function changeDataPassword() {
             showToast('密码修改未完成', 'error', 0);
         } finally {
             driveIsSyncing = false;
+            if (typeof _refreshSettingsUserCard === 'function') _refreshSettingsUserCard();
             setBusy(false);
             syncBarRender();
             // 失败时本机可能还有没上传的改动：恢复自动同步，让它在旧密码下正常把改动推上去

@@ -1,14 +1,15 @@
 // @file js/86-theme-settings.js
-// 三套主题（clean / cute / finance）× 浅色/深色。设置页切换、持久化到本机 localStorage、
+// 四套主题（clean / cute / finance / christmas）× 浅色/深色。设置页切换、持久化到本机 localStorage、
 // 更新 meta theme-color、同步 Chart.js 默认颜色，并在主题变化后重建图表。
 
-const APP_THEMES = ['clean', 'cute', 'finance'];
+const APP_THEMES = ['clean', 'cute', 'finance', 'christmas'];
 const APP_COLOR_MODES = ['auto', 'light', 'dark'];
-const APP_THEME_LABELS = { clean: '简洁清爽', cute: '可爱活泼', finance: '深色金融' };
+const APP_THEME_LABELS = { clean: '简洁清爽', cute: '可爱活泼', finance: '深色金融', christmas: '圣诞主题' };
 const APP_THEME_BG = {
     clean:   { light: '#F6F7F9', dark: '#0F1115' },
     cute:    { light: '#FFF7EC', dark: '#1E1712' },
-    finance: { light: '#F4F5F8', dark: '#0E1320' }
+    finance: { light: '#F4F5F8', dark: '#0E1320' },
+    christmas: { light: '#F3F8F3', dark: '#0D1913' }
 };
 
 function _storageGet(key, fallback) {
@@ -44,7 +45,7 @@ function _updateThemeMeta(theme, dark) {
     meta.setAttribute('content', bg);
 }
 
-/** 三个主题文件共用同一套 DOM；这里只切换 html 属性，CSS 变量会自动接管全部颜色。 */
+/** 各主题文件共用同一套 DOM；这里只切换 html 属性，CSS 变量会自动接管全部颜色。 */
 function applyAppTheme(theme, mode, opts) {
     theme = APP_THEMES.includes(theme) ? theme : 'clean';
     mode = APP_COLOR_MODES.includes(mode) ? mode : 'auto';
