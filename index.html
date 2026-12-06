@@ -41,7 +41,7 @@
         }
     })();
     </script>
-    <title id="app-title">记一笔 v5.5.2</title>
+    <title id="app-title">记一笔 v5.5.9</title>
     <!-- PWA -->
     <link rel="manifest" href="manifest.json">
     <meta name="mobile-web-app-capable" content="yes">
@@ -212,7 +212,7 @@
         </div>
     </div>
     <div style="position:absolute;bottom:16px;left:0;right:0;text-align:center;pointer-events:none;">
-        <span class="text-muted" style="font-size:0.7rem;" id="sidebar-version">version 5.5.2</span>
+        <span class="text-muted" style="font-size:0.7rem;" id="sidebar-version">version 5.5.9</span>
     </div>
 </div>
 <div id="app-wrapper" class="d-none">
@@ -421,9 +421,19 @@
 
         <div id="view-stats" class="view-section">
             <div class="page-sticky-header pt-1">
-                <!-- 标题行：标题 + 筛选 / 智能提醒 -->
+                <!-- 标题行：标题 + 月导航 + 筛选 / 智能提醒 -->
                 <div class="page-title-row">
                     <h4 class="page-title">统计</h4>
+                    <!-- 月导航：‹ 本月 ›，跟在标题后面，和筛选 / 智能提醒同一行 -->
+                    <div class="d-flex align-items-center" id="stats-month-nav">
+                        <button class="btn btn-sm btn-outline-secondary" id="stats-prev-month-btn"
+                                onclick="navigateStatsMonth(-1)" title="上月">&#8249;</button>
+                        <button class="btn btn-sm btn-outline-secondary"
+                                id="stats-month-label" onclick="navigateStatsMonth(0)"
+                                title="点击回到本月"></button>
+                        <button class="btn btn-sm btn-outline-secondary" id="stats-next-month-btn"
+                                onclick="navigateStatsMonth(1)" title="下月">&#8250;</button>
+                    </div>
                     <div class="page-tools">
                         <button class="btn btn-sm btn-outline-secondary flex-shrink-0" id="stats-filter-btn" onclick="toggleStatsFilter()" title="筛选" aria-label="筛选">
                             <i class="bi bi-sliders"></i>
@@ -432,18 +442,6 @@
                             <i class="bi bi-lightbulb"></i>
                             <span id="insight-badge" style="display:none;position:absolute;top:2px;right:2px;width:7px;height:7px;background:var(--app-expense);border-radius:50%;"></span>
                         </button>
-                    </div>
-                </div>
-                <!-- 月导航 -->
-                <div class="d-flex justify-content-center mb-1">
-                    <div class="d-flex align-items-center flex-shrink-0" id="stats-month-nav">
-                        <button class="btn btn-sm btn-outline-secondary px-3" id="stats-prev-month-btn"
-                                onclick="navigateStatsMonth(-1)" title="上月">&#8249;</button>
-                        <button class="btn btn-sm btn-outline-secondary px-2 mx-1"
-                                id="stats-month-label" onclick="navigateStatsMonth(0)"
-                                title="点击回到本月" style="min-width:110px;font-weight:500;"></button>
-                        <button class="btn btn-sm btn-outline-secondary px-3" id="stats-next-month-btn"
-                                onclick="navigateStatsMonth(1)" title="下月">&#8250;</button>
                     </div>
                 </div>
                 <!-- 筛选展开面板（三行） -->
@@ -565,6 +563,17 @@
                             </div>
                         </div>
                         </div>
+                        <div class="col-12 stats-chart-slot" id="chart-card-merchants">
+                            <div class="card shadow-sm chart-card">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-baseline">
+                                    <h6 class="card-title mb-0">备注统计</h6>
+                                    <span class="text-muted small" id="merch-stat-sub"></span>
+                                </div>
+                                <div class="cat-share-list" id="merch-stat-list"></div>
+                            </div>
+                        </div>
+                        </div>
                         <div class="col-12 stats-chart-slot" id="chart-card-catTrend">
                             <div class="card shadow-sm chart-card">
                             <div class="card-body">
@@ -656,7 +665,7 @@
                     </div>
                     <div class="settings-menu-item" onclick="showSettingsSubpage('merchants')">
                         <i class="bi bi-shop"></i>
-                        <span>商家</span>
+                        <span>备注统计</span>
                         <i class="bi bi-chevron-right"></i>
                     </div>
                     <div class="settings-menu-item" onclick="showSettingsSubpage('exchange-rate')">
@@ -904,26 +913,22 @@
                 <div id="cat-check-body"></div>
             </div>
 
-            <!-- Sub-page: 商家（预设商家 + 商家支出统计） -->
+            <!-- Sub-page: 备注统计（备注关键词；统计在统计页的“备注统计”卡片） -->
             <div id="settings-sub-merchants" class="settings-subpage">
                 <div class="subpage-header">
                     <i class="bi bi-arrow-left" onclick="showSettingsMenu()"></i>
-                    <span>商家</span>
+                    <span>备注统计</span>
                 </div>
                 <div class="card shadow-sm mb-3">
-                    <div class="card-header bg-transparent fw-bold">预设商家</div>
+                    <div class="card-header bg-transparent fw-bold">备注关键词</div>
                     <div class="card-body pb-2">
                         <div id="merchant-list" class="mb-1"></div>
                         <form onsubmit="addMerchant(event)" class="input-group input-group-sm">
-                            <input type="text" class="form-control" id="new-merchant" placeholder="新商家名" required="" autocomplete="off">
+                            <input type="text" class="form-control" id="new-merchant" placeholder="新关键词" required="" autocomplete="off">
                             <button class="btn btn-outline-primary" type="submit">添加</button>
                         </form>
-                        <p class="text-muted small mt-2 mb-0">在备注里写商家名即可，用于统计，并在备注建议中忽略。</p>
+                        <p class="text-muted small mt-2 mb-0">在备注里写上这些关键词（比如商家名）即可，用于统计页的“备注统计”，并在备注建议中忽略。一笔备注只取第一个关键词。</p>
                     </div>
-                </div>
-                <div class="card shadow-sm">
-                    <div class="card-header bg-transparent fw-bold">商家支出统计</div>
-                    <div class="card-body" id="merchant-stats"></div>
                 </div>
             </div>
 
@@ -1191,7 +1196,7 @@
                 <div class="card shadow-sm">
                     <div class="card-body text-center py-4">
                         <h5>记一笔</h5>
-                        <p class="text-muted small">版本 <span id="settings-version">v5.5.2</span></p>
+                        <p class="text-muted small">版本 <span id="settings-version">v5.5.9</span></p>
                         <p class="text-muted small mb-0">个人财务记账 PWA 应用</p>
                     </div>
                 </div>
