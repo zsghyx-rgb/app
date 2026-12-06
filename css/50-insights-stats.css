@@ -19,6 +19,12 @@
     font-size: 0.8rem; font-weight: 600; color: var(--bs-secondary-color);
     text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px;
 }
+.insight-ic { margin-right: 5px; vertical-align: -0.08em; }
+.insight-card-title .insight-ic { color: var(--app-primary, var(--bs-primary)); }
+.insight-today-plan .insight-ic { color: var(--app-transfer); }
+.insight-row .insight-ic { margin-right: 4px; font-size: 0.78rem; }
+.insight-row .insight-ic-up { color: var(--app-expense); }
+.insight-row .insight-ic-new { color: var(--app-primary, var(--bs-primary)); }
 .insight-row {
     display: flex; justify-content: space-between; align-items: center;
     padding: 5px 0; border-bottom: 1px solid var(--bs-border-color);
@@ -217,3 +223,13 @@
 .chart-switch-row .form-switch { margin: 0; padding-left: 0; min-height: 0; display: flex; }
 .chart-switch-row .form-switch .form-check-input { margin: 0; float: none; width: 2.6em; height: 1.4em; }
 .chart-switch-open { margin-top: 6px; }
+
+/* 统计页标题行：三列——标题靠左、月导航（‹ 本月 ›）居中、筛选 / 智能提醒靠右；左右两列等宽，所以导航正好在整行正中。
+   按钮高度和 .page-tools 里的一致（36px），上一月 / 下一月加宽，好点。 */
+#view-stats .page-title-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+#view-stats .page-title { flex: none; justify-self: start; }
+#view-stats .page-title-row .page-tools { justify-self: end; }
+#stats-month-nav { gap: 4px; min-width: 0; }
+#stats-month-nav .btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 10px; }
+#stats-prev-month-btn, #stats-next-month-btn { min-width: 46px; font-size: 1.1rem; }
+#stats-month-label { min-width: 6.4em; font-size: 0.8rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -105,6 +105,7 @@ a { color: var(--app-link, var(--app-primary)); }
 
 .amount-expense  { color: var(--app-expense) !important; }
 .amount-income   { color: var(--app-income) !important; }
+#chart-drawer-body .amount-expense { color: var(--app-text) !important; }
 .amount-transfer { color: var(--app-transfer) !important; }
 
 .bg-body-tertiary { background: var(--app-surface-2) !important; }
@@ -450,7 +451,8 @@ a { color: var(--app-link, var(--app-primary)); }
     font-variant-numeric: tabular-nums;
 }
 
-.tx-row-amt.is-expense { color: var(--app-expense); }
+/* 支出用正文深色，不整页大红字；收入保持绿色，转账保持转账色 */
+.tx-row-amt.is-expense { color: var(--app-text); }
 .tx-row-amt.is-income { color: var(--app-income); }
 .tx-row-amt.is-transfer { color: var(--app-transfer); }
 
@@ -561,8 +563,9 @@ a { color: var(--app-link, var(--app-primary)); }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--app-icon-bg);
-    color: var(--app-primary);
+    /* 每个账户一个颜色（--acc-color 由 getAccountVisual 给出），底色是它的淡色 */
+    background: color-mix(in srgb, var(--acc-color, var(--app-primary)) 14%, transparent);
+    color: var(--acc-color, var(--app-primary));
     font-size: 1.05rem;
 }
 
@@ -635,7 +638,8 @@ a { color: var(--app-link, var(--app-primary)); }
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-.ad-tx-amt.is-expense { color: var(--app-expense); }
+/* 账户详情、统计钻取的支出金额：和交易页一样用正文深色，收入保持绿色 */
+.ad-tx-amt.is-expense { color: var(--app-text); }
 .ad-tx-amt.is-income { color: var(--app-income); }
 .ad-tx-amt.is-transfer { color: var(--app-transfer); }
 
