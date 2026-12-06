@@ -10,6 +10,46 @@ function getAccountDisplayName(acc) {
     return acc.name;
 }
 
+/**
+ * 账户卡片的图标和颜色：按账户名关键词判断，没匹配上的按账户类型给默认图标，
+ * 颜色在色板里按 id 取，保证同一个账户永远是同一种、不同账户尽量不同。
+ * 只是显示层的推断，不写进数据。
+ */
+const ACCOUNT_VISUAL_RULES = [
+    // 顺序有讲究：先匹配到的生效。信用卡 > 支付平台 > 压岁钱 / 零花钱 / 硬币 / 儿童 > 现金 / 投资 / 公积金 > 银行 > 储蓄 > 借记卡
+    { re: /信用卡|花呗|白条|借呗|credit|visa|master/i, icon: 'bi-credit-card-2-front', color: 'var(--cat-orange)' },
+    { re: /paypal|贝宝/i,                               icon: 'bi-paypal',              color: 'var(--cat-blue)' },
+    { re: /支付宝|alipay/i,                             icon: 'bi-alipay',              color: 'var(--cat-blue)' },
+    { re: /微信|wechat|零钱/i,                           icon: 'bi-wechat',              color: 'var(--cat-green)' },
+    { re: /压岁钱/,                                      icon: 'bi-envelope-heart',      color: 'var(--cat-red)' },
+    { re: /零花钱/,                                      icon: 'bi-cash-coin',           color: 'var(--cat-yellow)' },   // 和“现金”同一个图标，靠颜色区分（零花钱黄、现金绿）
+    { re: /硬币/,                                        icon: 'bi-coin',                color: 'var(--cat-coffee)' },   // 英文 coin 不匹配，免得误中 bitcoin
+    { re: /儿童/,                                        icon: 'bi-balloon-heart',       color: 'var(--cat-pink)' },
+    { re: /现金|cash/i,                                  icon: 'bi-cash-coin',           color: 'var(--cat-green)' },
+    { re: /基金|股票|证券|投资|理财|fund|stock/i,        icon: 'bi-graph-up-arrow',      color: 'var(--cat-purple)' },
+    { re: /公积金|社保|养老|保险/,                        icon: 'bi-shield-check',        color: 'var(--cat-teal)' },
+    { re: /银行|bank/i,                                  icon: 'bi-bank',                color: 'var(--cat-blue)' },   // 各家银行（中国 / 农业 / 建设 / 平安 / 江苏…）图标库里没有各自的 logo，统一用银行图标
+    { re: /储蓄|存款|saving/i,                           icon: 'bi-piggy-bank',          color: 'var(--cat-cyan)' },
+    { re: /借记|卡/,                                     icon: 'bi-bank',                color: 'var(--cat-blue)' },
+    { re: /借出|欠款|应收/,                               icon: 'bi-hourglass-split',     color: 'var(--cat-yellow)' },
+];
+const ACCOUNT_FALLBACK_COLORS = ['var(--cat-blue)', 'var(--cat-teal)', 'var(--cat-indigo)', 'var(--cat-cyan)', 'var(--cat-pink)', 'var(--cat-coffee)'];
+function getAccountVisual(acc) {
+    const name = String(acc.name || '');
+    for (const r of ACCOUNT_VISUAL_RULES) {
+        if (r.re.test(name)) return { icon: r.icon, color: r.color };
+    }
+    const type = acc.accountType || 'Asset';
+    const icon = type === 'Liability' ? 'bi-credit-card-2-front' : (type === 'Receivable' ? 'bi-hourglass-split' : 'bi-wallet2');
+    const n = Math.abs(parseInt(acc.id, 10) || 0);
+    return { icon, color: type === 'Liability' ? 'var(--cat-orange)' : ACCOUNT_FALLBACK_COLORS[n % ACCOUNT_FALLBACK_COLORS.length] };
+}
+
+/** 币种小字：所有币种都显示（包括人民币）。 */
+function _accCurrencyTag(acc) {
+    return acc.currency || '';
+}
+
 function renderAccounts() {
     const container = $('account-list-container');
     const otherContainer = $('other-users-accounts-container');
@@ -32,10 +72,10 @@ function renderAccounts() {
     const hiddenClass = summaryHidden ? 'amount-hidden' : '';   // 页面顶部汇总：净资产 / 总资产 / 总负债
     $('net-worth-display').innerHTML = `
         <div class="hero-eyebrow">净资产</div>
-        <div class="hero-big ${hiddenClass}">${dispSymbol}${(totalAssets + totalLiabilities).toFixed(2)}</div>
+        <div class="hero-big ${hiddenClass}">${formatMoney(totalAssets + totalLiabilities, dispSymbol)}</div>
         <div class="hero-split">
-            <span>总资产 <b class="${hiddenClass}">${dispSymbol}${totalAssets.toFixed(2)}</b></span>
-            <span>总负债 <b class="${hiddenClass}">${dispSymbol}${Math.abs(totalLiabilities).toFixed(2)}</b></span>
+            <span>总资产 <b class="${hiddenClass}">${formatMoney(totalAssets, dispSymbol)}</b></span>
+            <span>总负债 <b class="${hiddenClass}">${formatMoney(Math.abs(totalLiabilities), dispSymbol)}</b></span>
         </div>`;
 
     ['Asset', 'Liability', 'Receivable'].forEach(type => {
@@ -45,13 +85,14 @@ function renderAccounts() {
         const myTypeAccs = sortedUserAccounts(rawAccs);
         const accent = type === 'Liability' ? 'var(--app-expense)' : (type === 'Asset' ? 'var(--app-income)' : 'var(--app-transfer)');
         const typeLabel = type === 'Asset' ? '资产' : (type === 'Liability' ? '负债' : '应收');
-        const typeIcon = type === 'Asset' ? 'bi-bank' : (type === 'Liability' ? 'bi-credit-card-2-front' : 'bi-hourglass-split');
         container.innerHTML += `<h6 class="account-group-title" style="--group-color:${accent}">${typeLabel}</h6>`;
         const row = document.createElement('div');
         row.className = 'd-flex flex-wrap g-3 gap-3';
         row.dataset.accType = type;
         myTypeAccs.forEach(acc => {
             const bal = calculateBalance(acc.id);
+            const vis = getAccountVisual(acc);
+            const curTag = _accCurrencyTag(acc);
             const col = document.createElement('div');
             col.className = 'account-col';
             col.dataset.accId = acc.id;
@@ -62,15 +103,15 @@ function renderAccounts() {
             col.innerHTML = `
                 <div class="card account-card p-3 d-flex flex-row align-items-center gap-3"
                      data-id="${acc.id}" style="cursor:pointer;">
-                    <div class="account-card-icon"><i class="bi ${typeIcon}"></i></div>
+                    <div class="account-card-icon" style="--acc-color:${vis.color}"><i class="bi ${vis.icon}"></i></div>
                     <div class="flex-grow-1" style="min-width:0;" onclick="openAccountDetail(${acc.id})">
                         <div class="d-flex justify-content-between align-items-start gap-2">
                             <div style="flex:1;min-width:0;">
-                                <div class="fw-bold text-truncate">${acc.name} <span class="fw-normal text-muted" style="font-size:0.72rem;">${acc.currency}</span> ${excludeBadge}</div>
+                                <div class="fw-bold text-truncate">${acc.name}${curTag ? ` <span class="fw-normal text-muted" style="font-size:0.72rem;">${curTag}</span>` : ''} ${excludeBadge}</div>
                                 ${acc.notes ? `<div class="small text-muted text-truncate" title="${acc.notes}">${acc.notes}</div>` : ''}
                             </div>
                             <div class="text-end" style="flex-shrink:0;">
-                                <div class="account-balance ${balClass}">${CURRENCY_SYMBOLS[acc.currency]}${formatAmount(bal, acc.currency)}</div>
+                                <div class="account-balance ${balClass}">${formatMoney(bal, CURRENCY_SYMBOLS[acc.currency])}</div>
                                 <small class="text-muted"><i class="bi bi-chevron-right"></i></small>
                             </div>
                         </div>
@@ -110,10 +151,10 @@ function renderAccounts() {
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
                             <div class="fw-bold text-truncate">[${initial}] ${acc.name} ${otherExcludeBadge}</div>
-                            <div class="small text-muted">${acc.currency}</div>
+                            ${_accCurrencyTag(acc) ? `<div class="small text-muted">${_accCurrencyTag(acc)}</div>` : ''}
                         </div>
                         <div class="text-end">
-                            <h5 class="mb-0 ${balClass}">${CURRENCY_SYMBOLS[acc.currency]}${formatAmount(bal, acc.currency)}</h5>
+                            <h5 class="mb-0 ${balClass}">${formatMoney(bal, CURRENCY_SYMBOLS[acc.currency])}</h5>
                         </div>
                     </div>
                 </div>`;
@@ -366,7 +407,7 @@ function renderHiddenAccountsList() {
     }
     container.innerHTML = hiddenAccs.map(acc => {
         const bal = calculateBalance(acc.id);
-        const balStr = `${CURRENCY_SYMBOLS[acc.currency] || ''}${formatAmount(bal, acc.currency)}`;
+        const balStr = formatMoney(bal, CURRENCY_SYMBOLS[acc.currency] || '');
         return `<div class="d-flex align-items-center justify-content-between py-2" style="border-bottom:1px solid var(--bs-border-color);">
             <div class="flex-grow-1" style="min-width:0;">
                 <div class="fw-bold text-truncate">${_escHtml(acc.name)}</div>
@@ -421,7 +462,7 @@ $('account-form').addEventListener('submit', (e) => {
                     date: formatLocal(new Date()),
                     type: adjType,
                     accountId: id, amount: diff, category: adjCategory,
-                    desc: `余额调整 (${oldBalance.toFixed(2)} → ${balance.toFixed(2)})`,
+                    desc: `余额调整 (${formatNumber(oldBalance)} → ${formatNumber(balance)})`,
                     ownerName: currentUserName, isTransfer: false, tags: '', updatedAt: Date.now()
                 });
             }

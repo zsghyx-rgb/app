@@ -266,7 +266,7 @@ function renderAssetHistoryChart() {
             elements: { point: { radius: 0 } },
             plugins: {
                 legend: { display: true, labels: { color: t.text } },
-                tooltip: { callbacks: { label: c => ` 净资产 ${sym}${formatAmount(c.parsed.y, cur)}` } }
+                tooltip: { callbacks: { label: c => ` 净资产 ${formatMoney(c.parsed.y, sym)}` } }
             },
             scales: {
                 x: { grid: { color: t.grid }, ticks: { color: t.muted } },

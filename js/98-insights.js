@@ -121,16 +121,38 @@ function _sumCvt(txList) {
 // 货币符号 + 格式化
 function _fmtC(n) {
     const sym = CURRENCY_SYMBOLS[currentStatsFilter.currency] || currentStatsFilter.currency;
-    return sym + n.toFixed(2);
+    return formatMoney(n, sym);
 }
 
-function _pctStr(cur, prev) {
+// 线性图标（Bootstrap Icons，和全 App 一致），不用彩色 emoji
+function _ic(name, cls) {
+    return `<i class="bi bi-${name} insight-ic${cls ? ' ' + cls : ''}"></i>`;
+}
+
+// 涨幅达到这个倍数以上时不再显示夸张的百分比，改写成文字
+const INSIGHT_BIG_RATIO = 6;   // 即 +500% 及以上
+
+/**
+ * 同比/环比文案。
+ *   上期为 0、本期有值 → “新增”（不再显示 +∞%）
+ *   涨幅 ≥ +500%      → “远高于{refWord}”（不再显示 +1056.6% 这类数字），big = true
+ * refWord 是对比对象：'均值'、'上月同期'
+ */
+function _pctStr(cur, prev, refWord) {
+    const ref = refWord || '均值';
     if (prev === 0 && cur === 0) return { text: '持平', cls: 'insight-badge-neu' };
-    if (prev === 0) return { text: '+∞%', cls: 'insight-badge-up' };
-    const pct  = (cur - prev) / prev * 100;
+    if (prev === 0) return { text: '新增', cls: 'insight-badge-up', isNew: true };
+    const ratio = (cur - prev) / prev;
+    if (ratio >= INSIGHT_BIG_RATIO - 1) return { text: `远高于${ref}`, cls: 'insight-badge-up', big: true };
+    const pct  = ratio * 100;
     const sign = pct > 0 ? '+' : '';
     const cls  = pct > 5 ? 'insight-badge-up' : pct < -5 ? 'insight-badge-down' : 'insight-badge-neu';
     return { text: `${sign}${pct.toFixed(1)}%`, cls };
+}
+
+// 总览行的文案：“+423.8% vs 近3月均值”；文字型（远高于均值）本身已含对比对象，不再重复 vs
+function _pctVs(pct, baseLabel) {
+    return pct.big ? pct.text : `${pct.text} vs ${baseLabel}`;
 }
 
 function _recentFullMonths(n) {
@@ -273,12 +295,12 @@ function _renderTrendAnalysis() {
         const upCount   = dirs.filter(d => d === 1).length;
         const downCount = dirs.filter(d => d === -1).length;
         const neuCount  = dirs.filter(d => d === 0).length;
-        if (upCount >= 2 && downCount === 0)   return { icon:'📈', label:'持续上升', cls:'insight-badge-up' };
-        if (downCount >= 2 && upCount === 0)   return { icon:'📉', label:'持续下降', cls:'insight-badge-down' };
-        if (upCount >= 2 && downCount >= 1)    return { icon:'〰️', label:'总体上升', cls:'insight-badge-up' };
-        if (downCount >= 2 && upCount >= 1)    return { icon:'〰️', label:'总体下降', cls:'insight-badge-down' };
-        if (neuCount >= 2)                      return { icon:'➡️', label:'基本稳定', cls:'insight-badge-neu' };
-        return { icon:'〰️', label:'波动', cls:'insight-badge-neu' };
+        if (upCount >= 2 && downCount === 0)   return { icon:_ic('graph-up-arrow'), label:'持续上升', cls:'insight-badge-up' };
+        if (downCount >= 2 && upCount === 0)   return { icon:_ic('graph-down-arrow'), label:'持续下降', cls:'insight-badge-down' };
+        if (upCount >= 2 && downCount >= 1)    return { icon:_ic('activity'), label:'总体上升', cls:'insight-badge-up' };
+        if (downCount >= 2 && upCount >= 1)    return { icon:_ic('activity'), label:'总体下降', cls:'insight-badge-down' };
+        if (neuCount >= 2)                      return { icon:_ic('arrow-right'), label:'基本稳定', cls:'insight-badge-neu' };
+        return { icon:_ic('activity'), label:'波动', cls:'insight-badge-neu' };
     }
 
     const totalTrend = _trendLabel(t);
@@ -305,10 +327,10 @@ function _renderTrendAnalysis() {
         .slice(0, 5);
 
     let html = `<div class="insight-card">
-        <div class="insight-card-title">📊 近4个月消费趋势</div>
+        <div class="insight-card-title">${_ic('bar-chart-line')}近4个月消费趋势</div>
         <div class="insight-row">
             <span>总体支出趋势</span>
-            <span>${totalTrend.icon}&nbsp;<span class="${totalTrend.cls}">${totalTrend.label}</span>
+            <span>${totalTrend.icon} <span class="${totalTrend.cls}">${totalTrend.label}</span>
             &nbsp;<span class="text-muted" style="font-size:0.75rem;">
                 ${months.slice(0,4).map((m,i) => totals[i]>0 ? m.slice(5)+'月 '+_fmtC(totals[i]) : '').filter(Boolean).reverse().join(' → ')}
             </span></span>
@@ -318,7 +340,7 @@ function _renderTrendAnalysis() {
         notable.forEach(({ cat, trend, last }) => {
             html += `<div class="insight-row">
                 <span class="text-muted">${cat}</span>
-                <span>${trend.icon}&nbsp;<span class="${trend.cls}">${trend.label}</span>
+                <span>${trend.icon} <span class="${trend.cls}">${trend.label}</span>
                 &nbsp;<span class="text-muted" style="font-size:0.75rem;">上月 ${_fmtC(last)}</span></span>
             </div>`;
         });
@@ -370,7 +392,9 @@ function _renderAnomalies() {
             if (amt > mean * 1.5) {
                 anomalies.push({
                     cat, amt, type: 'spike',
-                    desc: `历史稳定约 ${_fmtC(mean)}，上月异常偏高 +${((amt/mean-1)*100).toFixed(0)}%`
+                    desc: amt / mean >= INSIGHT_BIG_RATIO
+                        ? `历史稳定约 ${_fmtC(mean)}，上月远高于历史水平`
+                        : `历史稳定约 ${_fmtC(mean)}，上月异常偏高 +${((amt/mean-1)*100).toFixed(0)}%`
                 });
             }
         } else {
@@ -393,7 +417,7 @@ function _renderAnomalies() {
         <div class="insight-card-title" style="color:var(--app-expense);">消费提醒</div>`;
 
     anomalies.slice(0, 5).forEach(({ cat, amt, type, desc }) => {
-        const icon = type === 'new' ? '🆕' : '🔺';
+        const icon = type === 'new' ? _ic('plus-circle-fill', 'insight-ic-new') : _ic('caret-up-fill', 'insight-ic-up');
         html += `<div class="insight-row">
             <span>${icon} <b>${cat}</b></span>
             <span><b class="insight-badge-up">${_fmtC(amt)}</b>
@@ -445,7 +469,7 @@ function _renderMonthly() {
             (_sumByCategory(_monthExpenses(m)))[topCat] || 0
         );
         if (hist.some(v => v > 0) && hist.every(v => topAmt > v)) {
-            highlightMsg = `📌 「${topCat}」上月支出 ${_fmtC(topAmt)}，为近 4 个月最高。`;
+            highlightMsg = `${_ic('pin-angle-fill')}「${topCat}」上月支出 ${_fmtC(topAmt)}，为近 4 个月最高。`;
         }
     }
 
@@ -459,15 +483,15 @@ function _renderMonthly() {
 
     // ── 收支总览卡 ──
     html += `<div class="insight-card">
-        <div class="insight-card-title">📊 上月收支总览（${lastMonth}）</div>
+        <div class="insight-card-title">${_ic('bar-chart-line')}上月收支总览（${lastMonth}）</div>
         <div class="insight-row">
             <span>总收入</span>
-            <span><b>${_fmtC(lastIncTotal)}</b>&nbsp;<span class="${incPct.cls}">${incPct.text} vs ${baseLabel}</span>
+            <span><b>${_fmtC(lastIncTotal)}</b>&nbsp;<span class="${incPct.cls}">${_pctVs(incPct, baseLabel)}</span>
             ${avg3Inc.avg > 0 ? `<span class="text-muted" style="font-size:0.75rem;"> 均值${_fmtC(avg3Inc.avg)}</span>` : ''}</span>
         </div>
         <div class="insight-row">
             <span>总支出</span>
-            <span><b>${_fmtC(lastExpTotal)}</b>&nbsp;<span class="${expPct.cls}">${expPct.text} vs ${baseLabel}</span>
+            <span><b>${_fmtC(lastExpTotal)}</b>&nbsp;<span class="${expPct.cls}">${_pctVs(expPct, baseLabel)}</span>
             ${avg3Exp.avg > 0 ? `<span class="text-muted" style="font-size:0.75rem;"> 均值${_fmtC(avg3Exp.avg)}</span>` : ''}</span>
         </div>
         <div class="insight-row">
@@ -489,7 +513,7 @@ function _renderMonthly() {
     // ── 支出类别对比卡 ──
     if (sortedCats.length > 0) {
         html += `<div class="insight-card">
-            <div class="insight-card-title">📂 支出类别明细（vs ${baseLabel}）</div>`;
+            <div class="insight-card-title">${_ic('folder2-open')}支出类别明细（vs ${baseLabel}）</div>`;
         sortedCats.slice(0, 8).forEach(([cat, amt]) => {
             const avgAmt = avg3CatExp[cat] || 0;
             const pct    = _pctStr(amt, avgAmt);
@@ -506,7 +530,7 @@ function _renderMonthly() {
     const sortedIncCats = Object.entries(lastIncCats).sort((a,b) => b[1]-a[1]);
     if (sortedIncCats.length > 0) {
         html += `<div class="insight-card">
-            <div class="insight-card-title">💰 收入来源明细（vs ${baseLabel}）</div>`;
+            <div class="insight-card-title">${_ic('cash-coin')}收入来源明细（vs ${baseLabel}）</div>`;
         sortedIncCats.slice(0, 6).forEach(([cat, amt]) => {
             const avgAmt = avg3CatInc[cat] || 0;
             const pct    = _pctStr(amt, avgAmt);
@@ -547,7 +571,7 @@ function _renderYearlyTrend() {
     const maxIdx = vals.indexOf(Math.max(...vals));
 
     let html = `<div class="insight-card">
-        <div class="insight-card-title">📅 ${year} 年各月支出走势（折算 ${currentStatsFilter.currency}）</div>
+        <div class="insight-card-title">${_ic('calendar3')}${year} 年各月支出走势（折算 ${currentStatsFilter.currency}）</div>
         <div style="display:flex;align-items:flex-end;gap:5px;height:80px;margin-bottom:6px;">`;
 
     vals.forEach((v, i) => {
@@ -608,7 +632,7 @@ function _renderDaily() {
 
     const curTotal  = _sumCvt(curTxs);
     const prevTotal = _sumCvt(prevSame);
-    const totalPct  = _pctStr(curTotal, prevTotal);
+    const totalPct  = _pctStr(curTotal, prevTotal, '上月同期');
     const curCats   = _sumByCategory(curTxs);
     const prevCats  = _sumByCategory(prevSame);
 
@@ -637,15 +661,15 @@ function _renderDaily() {
             const acc = accounts.find(a => a.id == p.accountId);
             const sym = acc ? (CURRENCY_SYMBOLS[acc.currency] || '¥') : '¥';
             html += `<div class="insight-today-plan">
-                <b>📅 今日计划 · ${p.name}</b><br>
-                <span class="text-muted" style="font-size:0.82rem;">${p.category} · ${p.type==='expense'?'支出':'收入'} ${sym}${p.amount.toFixed(2)}</span>
+                <b>${_ic('calendar-event')}今日计划 · ${p.name}</b><br>
+                <span class="text-muted" style="font-size:0.82rem;">${p.category} · ${p.type==='expense'?'支出':'收入'} ${formatMoney(p.amount, sym)}</span>
             </div>`;
         });
     }
 
     // 本月至今
     html += `<div class="insight-card">
-        <div class="insight-card-title">📈 本月至今支出（vs 上月同期）</div>
+        <div class="insight-card-title">${_ic('graph-up-arrow')}本月至今支出（vs 上月同期）</div>
         <div class="insight-row">
             <span>本月支出</span>
             <span><b>${_fmtC(curTotal)}</b>&nbsp;<span class="${totalPct.cls}">${totalPct.text}</span></span>
@@ -667,9 +691,9 @@ function _renderDaily() {
 
     if (catRows.length > 0) {
         html += `<div class="insight-card">
-            <div class="insight-card-title">📂 类别 vs 上月同期</div>`;
+            <div class="insight-card-title">${_ic('folder2-open')}类别 vs 上月同期</div>`;
         catRows.slice(0, 8).forEach(({ cat, cur, prev }) => {
-            const pct = _pctStr(cur, prev);
+            const pct = _pctStr(cur, prev, '上月同期');
             html += `<div class="insight-row">
                 <span>${cat}</span>
                 <span><b>${_fmtC(cur)}</b>&nbsp;<span class="${pct.cls}">${pct.text}</span>
@@ -682,7 +706,7 @@ function _renderDaily() {
     // 7天内计划
     if (soonPlans.length > 0) {
         html += `<div class="insight-card">
-            <div class="insight-card-title">⏳ 7天内计划支出</div>`;
+            <div class="insight-card-title">${_ic('hourglass-split')}7天内计划支出</div>`;
         soonPlans.forEach(p => {
             const acc = accounts.find(a => a.id == p.accountId);
             const sym = acc ? (CURRENCY_SYMBOLS[acc.currency]||'¥') : '¥';
@@ -691,7 +715,7 @@ function _renderDaily() {
                 <span><b>${p.dayOfMonth}日</b> · ${p.name}
                     <span class="text-muted" style="font-size:0.75rem;"> ${p.category}</span>
                 </span>
-                <span><b>${sym}${p.amount.toFixed(2)}</b>
+                <span><b>${formatMoney(p.amount, sym)}</b>
                     <span class="text-muted" style="font-size:0.75rem;"> 还有${left}天</span>
                 </span>
             </div>`;

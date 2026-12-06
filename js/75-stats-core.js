@@ -300,6 +300,7 @@ function renderStats() {
     if (_statsMoreOpen) {
         if (P.charts.ranking) renderExpenseChart(filtered);
         if (P.charts.tags) renderTagChart(filtered);
+        if (P.charts.merchants) renderMerchantCard(filtered);
         if (P.charts.assets) renderAssetHistoryChart();
         if (P.charts.catTrend) renderCategoryTrendChart(filtered);
         if (P.charts.totalTrend) renderTotalExpenseTrendChart(filtered);

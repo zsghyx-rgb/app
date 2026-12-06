@@ -12,7 +12,7 @@ function renderDetailContent(id) {
     currentDetailAccountId = id;
 
     const bal = calculateBalance(id);
-    const balStr = `${CURRENCY_SYMBOLS[acc.currency]}${formatAmount(bal, acc.currency)}`;
+    const balStr = formatMoney(bal, CURRENCY_SYMBOLS[acc.currency]);
     const typeLabel = acc.accountType === 'Asset' ? '资产' : acc.accountType === 'Liability' ? '负债' : '应收';
     const isOwner = acc.ownerName === currentUserName;
     const initial = acc.ownerName.charAt(0).toLowerCase();
@@ -52,7 +52,7 @@ function renderDetailContent(id) {
         if (tags.toLowerCase().includes(adSearchRaw)) return true;
         // 金额（匹配数字字符串）
         const amtStr = formatAmount(Math.abs(t.amount), acc.currency);
-        if (amtStr.includes(adSearchRaw)) return true;
+        if (amtStr.includes(adSearchRaw) || Math.abs(t.amount).toFixed(2).includes(adSearchRaw)) return true;   // 带千分位和不带都能搜到
         // 转入/转出账户名
         if (t.isTransfer) {
             const { tOut, tIn } = resolveTransfer(t);

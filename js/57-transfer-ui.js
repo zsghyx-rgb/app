@@ -87,7 +87,7 @@ function _trNum(el) {
     return parseFloat(v);
 }
 
-function _transferMoney(sym, n) { return `${sym}${n.toFixed(2)}`; }
+function _transferMoney(sym, n) { return formatMoney(n, sym); }
 
 function _transferFeeValue() {
     const el = $('edit-transfer-fee');
@@ -118,7 +118,7 @@ function refreshTransferLayout() {
         const out = _trNum($('edit-transfer-amount-out'));
         if (cross && !isNaN(out) && out > 0) {
             const est = convertBetweenCurrencies(out, from.currency, to.currency);
-            if (est != null) hint.innerHTML = `参考汇率约 ${symIn}${est.toFixed(2)}`
+            if (est != null) hint.innerHTML = `参考汇率约 ${symIn}${formatNumber(est)}`
                 + ` <a href="#" onclick="applyTransferEstimate();return false;">使用</a>`;
         }
     }

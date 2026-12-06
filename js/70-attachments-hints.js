@@ -467,7 +467,7 @@ function renderCategoryCheck() {
             ? '已不在分类列表中'
             : `当前分类：${_escHtml(g.fromCat || '（空）')}`;
         const rows = g.rows.map(r =>
-            `<div class="d-flex justify-content-between gap-2"><span class="text-truncate">${_escHtml(r.date.slice(2))} ${_escHtml(r.desc)}</span><span class="flex-shrink-0">${r.amount.toFixed(2)}</span></div>`).join('');
+            `<div class="d-flex justify-content-between gap-2"><span class="text-truncate">${_escHtml(r.date.slice(2))} ${_escHtml(r.desc)}</span><span class="flex-shrink-0">${formatNumber(r.amount)}</span></div>`).join('');
         html += `<div class="card shadow-sm mb-2"><div class="card-body py-2 px-3"><div class="d-flex align-items-start gap-2">` +
             `<input class="form-check-input flex-shrink-0 mt-1" type="checkbox" id="cc-chk-${g.id}"${g.suggested ? ' checked' : ''} onchange="catCheckUpdate()" style="width:1.3em;height:1.3em;">` +
             `<div class="flex-grow-1" style="min-width:0;">` +

@@ -52,7 +52,7 @@ function _orphanDesc(t) {
     const acc = accounts.find(a => a.id == t.accountId);
     const sym = acc ? (CURRENCY_SYMBOLS[acc.currency] || '') : '';
     const who = t.ownerName !== currentUserName ? `（${t.ownerName}）` : '';
-    return `${t.date} ${acc ? getAccountDisplayName(acc) : '?'} ${t.type === 'income' ? '转入' : '转出'} ${sym}${Math.abs(t.amount).toFixed(2)}${who}`;
+    return `${t.date} ${acc ? getAccountDisplayName(acc) : '?'} ${t.type === 'income' ? '转入' : '转出'} ${sym}${formatNumber(Math.abs(t.amount))}${who}`;
 }
 
 // 点开一条孤立转账时：说明情况；是自己的记录就可以删除

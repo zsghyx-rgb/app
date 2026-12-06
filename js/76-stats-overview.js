@@ -10,6 +10,7 @@ const STATS_CHART_DEFS = [
     { id: 'daily',      group: 'main', def: true,  name: '每日支出',        desc: '每天花了多少，点某一天看明细', inst: 'daily' },
     { id: 'ranking',    group: 'more', def: false, name: '支出排行（柱状）', desc: '按分类从高到低的柱状图', inst: 'expense' },
     { id: 'tags',       group: 'more', def: true,  name: '标签统计',        desc: '按标签汇总支出', inst: 'tags' },
+    { id: 'merchants',  group: 'more', def: true,  name: '备注统计',        desc: '按备注里的关键词（如商家名）汇总支出，点一下看明细', inst: 'merchants' },
     { id: 'catTrend',   group: 'more', def: true,  name: '单类别趋势',      desc: '选一个分类，看它随时间的变化', inst: 'cattrend' },
     { id: 'totalTrend', group: 'more', def: true,  name: '总支出趋势',      desc: '所选期间内的总支出变化', inst: 'totalExpense' },
     { id: 'assets',     group: 'more', def: true,  name: '历史资产趋势',    desc: '净资产随时间的变化（点开才绘制）', inst: 'assetHistory' }
@@ -188,7 +189,7 @@ function renderStatsOverview(inc, exp) {
     const set = (id, cls, txt) => { const el = $(id); el.className = `${cls} ${hid}`; el.innerText = txt; };
     set('stat-expense-display', 'so-amount stat-number is-expense', sym + formatAmount(spent, cur));
     set('stat-income-display', 'stat-number is-income', sym + formatAmount(inc, cur));
-    set('stat-net-display', 'stat-number is-net', sym + formatAmount(inc + exp, cur));
+    set('stat-net-display', 'stat-number is-net', formatMoney(inc + exp, sym));
 
     // 对比上一期间 + 日均
     const chips = [];
@@ -381,7 +382,7 @@ function renderTrend6Chart() {
             maintainAspectRatio: false, animation: { duration: 0 },
             plugins: {
                 legend: { display: true, position: 'bottom', labels: { color: th.text, boxWidth: 10, boxHeight: 10 } },
-                tooltip: { callbacks: { label: c => ` ${c.dataset.label} ${sym}${formatAmount(c.parsed.y, cur)}${c.dataset.label === '结余' && c.parsed.y < 0 ? '（超支）' : ''}` } }
+                tooltip: { callbacks: { label: c => ` ${c.dataset.label} ${formatMoney(c.parsed.y, sym)}${c.dataset.label === '结余' && c.parsed.y < 0 ? '（超支）' : ''}` } }
             },
             scales: { x: { grid: { display: false }, ticks: { color: th.muted } }, y: { beginAtZero: true, grid: { color: th.grid }, ticks: { color: th.muted, callback: v => sym + _compactMoney(v) } } },
             onClick(e, els) { if (els.length) { const x = months[els[0].index]; if (x) statsGoToMonth(x.y, x.m); } }

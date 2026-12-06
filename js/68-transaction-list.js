@@ -66,7 +66,7 @@ function _createDayGroup(dateStr, filtered, accMap) {
     return group;
 }
 
-/** 单条交易行。结构：分类图标 / 分类 + 备注·账户 / 金额。 */
+/** 单条交易行。结构：分类图标 / 标题（备注，没有备注时是分类）+ 分类·账户 / 金额。 */
 function _buildTransactionCard(t, accMap, batchEditMode, batchSelectedIds, isOrphan) {
     const acc = accMap.get(String(t.accountId));
     if (!acc) return null;
@@ -137,6 +137,9 @@ function _buildTransactionCard(t, accMap, batchEditMode, batchSelectedIds, isOrp
         }
     }
 
+    // 标题：有备注显示备注，分类和账户放进小字；没有备注时标题显示分类
+    const titleText = noteText || catDisplay;
+
     const tagHtml = tagsText
         ? `<span class="tx-tag"><i class="bi bi-tag" style="font-size:0.6rem;"></i> ${_escHtml(tagsText)}</span>`
         : '';
@@ -149,8 +152,8 @@ function _buildTransactionCard(t, accMap, batchEditMode, batchSelectedIds, isOrp
             ${batchEditMode && isBatchable ? `<input type="checkbox" class="form-check-input batch-edit-checkbox" ${batchSelectedIds.has(t.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleBatchSelect(${t.id})">` : ''}
             <span class="tx-row-icon" style="--cat-color:${iconColor}"><i class="bi ${iconClass}"></i></span>
             <div class="tx-row-main">
-                <div class="tx-row-cat"><span class="tx-cat-name">${_escHtml(catDisplay)}</span>${badge}${tagHtml}${attachHtml}</div>
-                <div class="tx-row-sub">${noteText ? `${_escHtml(noteText)}<span class="tx-dot">·</span>` : ''}${_escHtml(subText)}</div>
+                <div class="tx-row-cat"><span class="tx-cat-name">${_escHtml(titleText)}</span>${badge}${tagHtml}${attachHtml}</div>
+                <div class="tx-row-sub">${noteText ? `${_escHtml(catDisplay)}<span class="tx-dot">·</span>` : ''}${_escHtml(subText)}</div>
             </div>
             <div class="tx-row-amt ${amountClass} ${hidden}">${amountText}</div>
         </div>`;

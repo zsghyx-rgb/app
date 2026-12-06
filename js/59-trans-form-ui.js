@@ -57,7 +57,7 @@ function _updateExprHint() {
     if (_hasOperator(s)) {
         const v = evalAmountExpr(s);
         hint.style.display = '';
-        hint.textContent = isNaN(v) ? '' : `= ${v.toFixed(2)}`;
+        hint.textContent = isNaN(v) ? '' : `= ${formatNumber(v)}`;
         hint.classList.toggle('is-bad', !isNaN(v) && v <= 0);
     } else {
         hint.style.display = 'none';

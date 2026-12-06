@@ -39,7 +39,8 @@ function accSelectBuild(selectId) {
         if (bal !== null) {
             const balSpan = document.createElement('span');
             balSpan.className = 'acc-bal';
-            balSpan.textContent = bal;
+            const balNum = parseFloat(bal);
+            balSpan.textContent = isFinite(balNum) ? formatNumber(balNum) : bal;
             div.appendChild(balSpan);
         }
 

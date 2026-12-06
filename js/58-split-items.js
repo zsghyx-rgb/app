@@ -100,7 +100,7 @@ function refreshSplitTotal() {
     const total = Math.round(_splitData.reduce((s, it) => s + (Number(it.amount) || 0), 0) * 100) / 100;
     const sym = _splitCurrencySymbol();
     const amtEl = $('split-total-amt');
-    if (amtEl) amtEl.textContent = sym + total.toFixed(2);
+    if (amtEl) amtEl.textContent = formatMoney(total, sym);
 
     // 头部项数
     const validCount = _splitData.filter(it => (Number(it.amount) || 0) > 0).length;
@@ -119,11 +119,11 @@ function refreshSplitTotal() {
             hintEl.textContent = '已分配完 ✓';
             hintEl.classList.add('is-done');
         } else if (diff > 0) {
-            hintEl.textContent = `还差 ${sym}${diff.toFixed(2)}`;
+            hintEl.textContent = `还差 ${sym}${formatNumber(diff)}`;
             hintEl.classList.add('is-short');
             showFill = true;
         } else {
-            hintEl.textContent = `超出 ${sym}${(-diff).toFixed(2)}`;
+            hintEl.textContent = `超出 ${sym}${formatNumber(-diff)}`;
             hintEl.classList.add('is-over');
         }
     } else {

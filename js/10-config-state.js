@@ -79,7 +79,7 @@ let currentUserFilterValue = localStorage.getItem('APP_trans_user_filter') || 'a
 
 // 清理已移除功能（AI / 设备昵称 / 旧整包同步）遗留在本机的配置
 ['ai_api_url', 'ai_api_key', 'ai_model', 'APP_device_name', 'APP_backend', 'APP_drive_version'].forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
-const APP_VERSION = '5.5.2';
+const APP_VERSION = '5.5.9';
 
 // ── 数据同步相关日期常量 ──────────────────────────────────────
 // 约束：STALE_CACHE_DAYS（本地缓存过期天数）必须 ≤ DELETED_LOG_RETENTION_DAYS（删除日志保留天数），
@@ -94,14 +94,14 @@ const $ = id => document.getElementById(id);
 const $$ = selector => document.querySelectorAll(selector);
 
 // 金额类输入框统一用 type="text"，这里做实时清洗：
-// 支持德语等用 "," 作小数点的系统直接输入逗号，自动转成 "."；
+// 小数点固定是 "."，千分位固定是 ","，都不跟随系统地区：粘贴 "12,800.00" 得到 12800.00，输入的 "," 一律当千分位丢掉；
 // 同时过滤非数字字符，只保留一个小数点，并限制小数位数（默认2位，可用 data-max-decimals 覆盖，如汇率用4位）。
 // 用捕获阶段保证比元素自身的 oninput 先执行。
 document.addEventListener('input', function (e) {
     const el = e.target;
     if (!el.classList || !el.classList.contains('decimal-input')) return;
     const original = el.value;
-    let cleaned = original.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+    let cleaned = original.replace(/[^0-9.]/g, '');
     const firstDot = cleaned.indexOf('.');
     if (firstDot !== -1) {
         cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');

@@ -1,5 +1,5 @@
 // @file js/91-merchants.js
-// 预设商家：备注里的商家名识别（字母不分大小写）、“忽略商家名”后的备注、设置页商家管理与商家支出统计。
+// 预设商家：备注里的商家名识别（字母不分大小写）、“忽略商家名”后的备注、设置页商家管理，以及统计页的“备注统计”卡片。
 
 // 商家只存一份名字列表（全局配置 merchants，和分类 / 预算一样跟着配置同步），交易数据里没有“商家”列：
 // 用户直接在备注里写商家名，这里靠在备注文字里搜索预设名字来识别。
@@ -8,7 +8,8 @@ let _merchRe = null;            // 把所有预设商家拼成的一条正则（
 let _merchMap = new Map();      // 小写名字 → 预设里的原样名字
 let _merchReKey = null;         // 上次构建正则时的商家列表签名，变了就重建
 let _merchStripCache = new Map();
-let _merchStatRange = 'all';    // 商家统计的时间范围：month | year | all
+let _merchExpanded = false;     // 备注统计列表是否展开全部（默认只显示前 8 个）
+let _merchStatMeta = null;      // 备注统计当前这一次的结果：{ rows, data }，点行看明细时用
 
 function _merchEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
@@ -63,7 +64,7 @@ function merchantOfDesc(desc) {
     return m ? (_merchMap.get(m[0].toLowerCase()) || '') : '';
 }
 
-/* ═══════════ 设置 › 商家 ═══════════ */
+/* ═══════════ 设置 › 备注统计（备注关键词） ═══════════ */
 
 function renderMerchantSettings() {
     const box = $('merchant-list');
@@ -73,10 +74,9 @@ function renderMerchantSettings() {
         ? list.map((m, i) =>
             `<span class="d-inline-flex align-items-center gap-1 border rounded-pill ps-3 pe-1 py-1 me-2 mb-2 bg-body-secondary">` +
             `<span>${_escHtml(m)}</span>` +
-            `<button type="button" class="btn btn-sm py-0 px-1 text-danger" onclick="removeMerchant(${i})" title="删除商家" aria-label="删除商家"><i class="bi bi-x-lg"></i></button>` +
+            `<button type="button" class="btn btn-sm py-0 px-1 text-danger" onclick="removeMerchant(${i})" title="删除关键词" aria-label="删除关键词"><i class="bi bi-x-lg"></i></button>` +
             `</span>`).join('')
-        : '<div class="text-muted small mb-2">还没有预设商家</div>';
-    renderMerchantStats();
+        : '<div class="text-muted small mb-2">还没有备注关键词</div>';
 }
 
 function addMerchant(e) {
@@ -86,14 +86,15 @@ function addMerchant(e) {
     if (!val) return;
     if (!Array.isArray(merchants)) merchants = [];
     if (merchants.some(m => String(m).trim().toLowerCase() === val.toLowerCase())) {
-        showToast(`商家「${val}」已存在`, 'warning', 2200);
+        showToast(`关键词「${val}」已存在`, 'warning', 2200);
         return;
     }
     merchants.push(val);
     input.value = '';
     markConfigUpdated(); saveUserData(); triggerAutoSave();
     renderMerchantSettings();
-    showToast(`商家「${val}」已添加`, 'success', 2200);
+    _statsRenderedKey = '';        // 统计页的备注统计要按新的商家列表重算
+    showToast(`关键词「${val}」已添加`, 'success', 2200);
 }
 
 function removeMerchant(idx) {
@@ -102,26 +103,20 @@ function removeMerchant(idx) {
     merchants.splice(idx, 1);
     markConfigUpdated(); saveUserData(); triggerAutoSave();
     renderMerchantSettings();
-    showToast(`商家「${name}」已删除`, 'success', 2200);
+    _statsRenderedKey = '';
+    showToast(`关键词「${name}」已删除`, 'success', 2200);
 }
 
-/* ═══════════ 商家支出统计（整个数据包：所有用户） ═══════════ */
+/* ═══════════ 统计页 › 备注统计 ═══════════ */
 
-function setMerchantStatRange(r) {
-    _merchStatRange = r;
-    renderMerchantStats();
-}
-
-/** 按商家汇总支出（所有用户）。拆分交易按分录算（分录没写备注就用整笔的备注）；转账、余额基线不算。
- *  金额按统计页当前的币种折算。 */
-function computeMerchantStats(range) {
-    const today = formatLocal(new Date());
-    const prefix = range === 'month' ? today.slice(0, 7) : range === 'year' ? today.slice(0, 4) : '';
+/** 按商家汇总支出。data 是统计页已经按日期 / 用户筛选好的交易，所以日期、用户、币种、月份切换都自动生效。
+ *  只看支出；拆分交易按分录算（分录没写备注就用整笔的备注）；一笔备注只取第一个商家；
+ *  转账、余额基线不算。金额按统计页当前的币种折算。 */
+function computeMerchantStats(data) {
     const accMap = new Map(accounts.map(a => [String(a.id), a]));
     const byM = new Map();
-    transactions.forEach(t => {
+    (data || []).forEach(t => {
         if (t.isTransfer || t._isBaseline) return;
-        if (prefix && !String(t.date || '').startsWith(prefix)) return;
         const acc = accMap.get(String(t.accountId));
         if (!acc) return;
         const parts = (t.items && t.items.length > 1)
@@ -131,14 +126,12 @@ function computeMerchantStats(range) {
         parts.forEach(p => {
             const a = Number(p.amount) || 0;
             if (a >= 0) return;                          // 只看支出
-            const amt = convertAmt(-a, acc.currency);
             const m = merchantOfDesc(p.desc);
             if (!m) return;
             let e = byM.get(m);
-            if (!e) { e = { name: m, count: 0, amount: 0, last: '' }; byM.set(m, e); }
-            e.amount += amt;
+            if (!e) { e = { name: m, count: 0, amount: 0 }; byM.set(m, e); }
+            e.amount += convertAmt(-a, acc.currency);
             if (!counted.has(m)) { counted.add(m); e.count++; }
-            if ((t.date || '') > e.last) e.last = t.date || '';
         });
     });
     const rows = [...byM.values()].sort((a, b) => b.amount - a.amount);
@@ -146,26 +139,52 @@ function computeMerchantStats(range) {
     return { rows, cur: cc.cur, sym: cc.sym };
 }
 
-function renderMerchantStats() {
-    const box = $('merchant-stats');
-    if (!box) return;
-    const ranges = [['month', '本月'], ['year', '本年'], ['all', '全部']];
-    const tabs = '<div class="btn-group btn-group-sm w-100 mb-3">' + ranges.map(([k, label]) =>
-        `<button type="button" class="btn ${_merchStatRange === k ? 'btn-primary' : 'btn-outline-primary'}" onclick="setMerchantStatRange('${k}')">${label}</button>`).join('') + '</div>';
-    if (!(merchants || []).length) {
-        box.innerHTML = tabs + '<div class="text-muted small">添加商家后显示统计。</div>';
-        return;
+/** 钻取用：取出这笔交易里属于该商家的“虚拟流水”（只含支出）。拆分交易只取命中的分录，金额只算分录自己的。 */
+function expandTxByMerchant(t, name) {
+    if (t.isTransfer || t._isBaseline) return [];
+    if (t.items && t.items.length > 1) {
+        return t.items
+            .filter(it => (Number(it.amount) || 0) < 0 && merchantOfDesc(it.desc || t.desc) === name)
+            .map(it => ({ ...t, amount: it.amount, category: it.category, tags: it.tags || t.tags, desc: it.desc || t.desc, items: undefined, _splitPortion: true }));
     }
-    const s = computeMerchantStats(_merchStatRange);
-    const fmt = n => s.sym + n.toFixed(2);
-    let html = tabs;
-    if (!s.rows.length) {
-        html += '<div class="text-muted small">暂无数据。</div>';
-    } else {
-        html += '<div class="table-responsive"><table class="table table-sm align-middle mb-0">' +
-            '<thead><tr><th>商家</th><th class="text-end">笔数</th><th class="text-end">支出</th><th class="text-end">最近</th></tr></thead><tbody>' +
-            s.rows.map(r => `<tr><td>${_escHtml(r.name)}</td><td class="text-end">${r.count}</td><td class="text-end">${fmt(r.amount)}</td><td class="text-end text-muted small">${_escHtml(r.last.slice(2))}</td></tr>`).join('') +
-            '</tbody></table></div>';
+    return ((Number(t.amount) || 0) < 0 && merchantOfDesc(t.desc) === name) ? [t] : [];
+}
+
+function renderMerchantCard(data) {
+    const list = $('merch-stat-list');
+    if (!list) return;
+    const sub = $('merch-stat-sub');
+    const note = msg => { _merchStatMeta = null; if (sub) sub.textContent = ''; list.innerHTML = `<div class="text-muted small text-center py-3">${msg}</div>`; };
+    if (!(merchants || []).length) return note('还没有备注关键词，到 设置 › 备注统计 添加后显示。');
+    const s = computeMerchantStats(data);
+    if (!s.rows.length) return note('这段时间的备注里没有出现预设的关键词。');
+    _merchStatMeta = { rows: s.rows, data };
+    if (sub) sub.textContent = `${s.rows.length} 个备注关键词`;
+    const hid = amountsHidden ? 'amount-hidden' : '';
+    const TOP = 8, max = s.rows[0].amount || 1;
+    const shown = _merchExpanded ? s.rows : s.rows.slice(0, TOP);
+    let html = shown.map((r, i) => {
+        const w = Math.max(2, r.amount / max * 100);
+        return `<div class="cs-row" onclick="openMerchantDetail(${i})">
+            <span class="cs-dot" style="background:var(--bs-primary)"></span>
+            <span class="cs-name">${_escHtml(r.name)}</span>
+            <span class="cs-pct">${r.count} 笔 · 均 <span class="${hid}">${s.sym}${formatAmount(r.amount / r.count, s.cur)}</span></span>
+            <span class="cs-amt ${hid}">${s.sym}${formatAmount(r.amount, s.cur)}</span>
+            <span class="cs-bar"><i style="width:${w.toFixed(1)}%;background:var(--bs-primary)"></i></span>
+        </div>`;
+    }).join('');
+    if (s.rows.length > TOP) {
+        html += `<button type="button" class="cs-more" onclick="toggleMerchantAll()">${_merchExpanded ? '收起' : `展开全部 ${s.rows.length} 个备注关键词`}</button>`;
     }
-    box.innerHTML = html;
+    list.innerHTML = html;
+}
+
+function toggleMerchantAll() { _merchExpanded = !_merchExpanded; _statsRenderedKey = ''; renderStats(); }
+
+function openMerchantDetail(i) {
+    const meta = _merchStatMeta;
+    if (!meta || !meta.rows[i]) return;
+    const name = meta.rows[i].name;
+    const accIds = new Set(accounts.map(a => String(a.id)));        // 和统计口径一致：账户已不存在的交易不算
+    showChartDrawer(`备注统计 · ${name}`, meta.data.filter(t => accIds.has(String(t.accountId))).flatMap(t => expandTxByMerchant(t, name)));
 }
