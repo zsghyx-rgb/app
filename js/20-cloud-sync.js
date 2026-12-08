@@ -41,6 +41,28 @@ function incDec(enc, pw) {
     return JSON.parse(s);
 }
 
+/* ── 行信封：用户名只放在密文里 ──
+ * 云端表格的 owner 列一律留空；记录所属用户和记录内容一起加密成 { _jb: 2, o: 用户名, d: 内容 }。
+ * 没有归属的行（配置）和旧格式的行（owner 列有明文、密文就是内容本身）照旧能读。 */
+const INC_ENV = 2;
+function incEncRow(item, pw) {
+    if (item.owner == null || item.owner === '') return incEnc(item.payload, pw);
+    return incEnc({ _jb: INC_ENV, o: item.owner, d: item.payload }, pw);
+}
+/** 解密一行并返回记录内容；信封里的所属用户会写回 row.owner，之后所有读 row.owner 的代码都不用改 */
+function incDecRow(row, pw) {
+    const v = incDec(row.enc, pw);
+    if (v && v._jb === INC_ENV && typeof v.o === 'string') { row.owner = v.o; return v.d; }
+    // 旧格式行的 owner 列被清空后（旧版 Code.gs 留下的已删除行），记录自己带的 ownerName 还在
+    if (!row.owner && v && typeof v.ownerName === 'string' && v.ownerName) row.owner = v.ownerName;
+    return v;
+}
+/** 账户顺序行的 id：不含用户名。用 GAS 令牌加盐做哈希，同一个用户在所有设备上得到同一个 id */
+function incOrderRowId(u) {
+    const salt = (typeof GAS_TOKEN === 'string') ? GAS_TOKEN : '';
+    return 'order:' + CryptoJS.SHA256('jibi-order|' + salt + '|' + u).toString().slice(0, 16);
+}
+
 function incStable(v) {
     if (v === undefined) return 'null';
     if (v === null || typeof v !== 'object') return JSON.stringify(v);
@@ -119,7 +141,8 @@ function incCollectLocal(data) {
             });
         });
         if (ud.accountOrder) {
-            m.set('order:' + u, { id: 'order:' + u, kind: 'order', owner: u, payload: { order: ud.accountOrder } });
+            const oid = incOrderRowId(u);
+            m.set(oid, { id: oid, kind: 'order', owner: u, payload: { order: ud.accountOrder } });
         }
     });
     m.set('config', { id: 'config', kind: 'config', owner: null, payload: incConfigPayload(data) });
@@ -141,7 +164,10 @@ function incEnsureUserSlot(data, u) {
 function incRemoveLocalById(data, id) {
     let removed = false;
     if (id.startsWith('order:')) {
-        const ud = (data.allUserData || {})[id.slice(6)];
+        // 只认当前用户名算得出的 id；带用户名的旧 id（order:<用户名>）的删除标记是迁移留下的，不能删掉新行对应的顺序
+        const all = data.allUserData || {};
+        const u = Object.keys(all).find(x => incOrderRowId(x) === id);
+        const ud = u ? all[u] : null;
         if (ud && ud.accountOrder) { delete ud.accountOrder; removed = true; }
         return removed;
     }
@@ -228,10 +254,11 @@ async function incRenameOwnerEverywhere(oldName, newName) {
     const now = Date.now();
     const upserts = [];
     rows.forEach(row => {
-        if (row.deleted || row.owner !== oldName) return;
+        if (row.deleted) return;
         if (row.kind !== 'acc' && row.kind !== 'txn' && row.kind !== 'plan') return;
         let rec;
-        try { rec = incDec(row.enc); } catch (_) { return; }   // 解不开的行跳过，不阻断改名
+        try { rec = incDecRow(row); } catch (_) { return; }   // 解不开的行跳过，不阻断改名；归属在密文里，要解开才知道
+        if (row.owner !== oldName) return;
         rec.ownerName = newName;
         rec.updatedAt = now;
         upserts.push({
@@ -366,6 +393,67 @@ async function incRekeyRows(rows) {
     return { updated, unsupported, tooLarge };
 }
 
+/* ── 迁移：把旧版留在云端的明文用户名清掉 ──
+ * 旧版的 owner 列和账户顺序行的 id 里有明文用户名。这里每台设备登录后最多做一次：
+ *  1. 带 owner 的记录原样重写一遍（内容不变，归属改放进密文，owner 列清空）；
+ *  2. 账户顺序行换成不含用户名的新 id，旧 id 发删除标记；
+ *  3. 请 Code.gs 清掉已删除行里残留的 owner 和旧顺序行（旧版 Code.gs 没有这个动作时只提示一次）。
+ * 本机标记：'1' = 全部完成；'partial' = 记录已改，Code.gs 还没更新，下次登录只重试第 3 步。 */
+const INC_OWNER_MIG_KEY = 'APP_owner_enc_v1';
+let _ownerMigrating = false;
+async function incMigrateOwnerColumn() {
+    if (_ownerMigrating || !cloudConfigured() || offlineMode || !userPassword) return null;
+    let flag = '';
+    try { flag = localStorage.getItem(INC_OWNER_MIG_KEY) || ''; } catch (_) {}
+    if (flag === '1') return null;
+    _ownerMigrating = true;
+    try {
+        let moved = 0, failed = 0, rejected = 0;
+        if (flag !== 'partial') {
+            const rows = await incPullRows(0);
+            const liveIds = new Set(rows.filter(r => !r.deleted).map(r => String(r.id)));
+            const upserts = [], orderUps = [], oldOrderIds = [];
+            rows.forEach(row => {
+                if (row.deleted || row.kind === 'config' || !row.owner) return;   // 新格式的行 owner 列本来就是空的
+                let rec;
+                try { rec = incDecRow(row); } catch (_) { failed++; return; }
+                const id = String(row.id);
+                if (row.kind === 'order') {
+                    const nid = incOrderRowId(row.owner);
+                    if (id !== nid) oldOrderIds.push(id);
+                    if (id !== nid && !liveIds.has(nid)) {
+                        orderUps.push({ item: { id: nid, kind: 'order', owner: row.owner, payload: { order: rec.order } }, sig: incSig({ order: rec.order }), ts: Date.now() });
+                        liveIds.add(nid);
+                    }
+                    return;
+                }
+                if (row.kind !== 'acc' && row.kind !== 'txn' && row.kind !== 'plan') return;
+                upserts.push({ item: { id, kind: row.kind, owner: row.owner, payload: rec }, sig: incSig(rec), ts: Number(row.ts) || 0 });
+            });
+            const scratch = { lastSeq: 0, synced: {} };   // 一次性状态：不能污染正式的同步状态
+            const all = upserts.concat(orderUps);
+            if (all.length) { const r = await incPushUpserts(all, scratch); moved += r.pushed; rejected += r.rejected.length; }
+            if (oldOrderIds.length && !failed && !rejected) await incPushTombstones(oldOrderIds, scratch);
+        }
+        // 有记录没改成功时不能清 owner 列：那些旧格式的行归属只存在这一列里
+        const done = !failed && !rejected;
+        let scrubbed = true;
+        if (done) { try { await sheetCall({}, { action: 'scrubOwners' }); } catch (_) { scrubbed = false; } }
+        try { localStorage.setItem(INC_OWNER_MIG_KEY, done ? (scrubbed ? '1' : 'partial') : ''); } catch (_) {}
+        if (done && !scrubbed && flag !== 'partial') {
+            showToast('云端用户名已改为加密存储；请把 Code.gs 更新到最新版并重新部署，才能清掉已删除记录里残留的用户名', 'warning', 8000);
+        } else if (done && scrubbed && moved) {
+            showToast('云端不再保存明文用户名', 'success', 3500);
+        }
+        return { moved, failed, rejected, scrubbed };
+    } catch (e) {
+        console.warn('[owner-mig] 失败，下次登录再试', e);
+        return null;
+    } finally {
+        _ownerMigrating = false;
+    }
+}
+
 /** 不改任何状态地试解一条密文（改密码后的校验用） */
 function incCanDecrypt(enc, pw) {
     try { incDec(enc, pw); return true; } catch (_) { return false; }
@@ -376,7 +464,7 @@ function incDecryptRows(rows, pw) {
     let failed = 0;
     const out = rows.map(row => {
         if (row.deleted) return { row, rec: null };
-        try { return { row, rec: incDec(row.enc, pw) }; }
+        try { return { row, rec: incDecRow(row, pw) }; }
         catch (_) { failed++; return null; }
     });
     if (failed) throw new Error(`${failed} 条云端记录解密失败，已中止同步（本地数据未改动）`);
@@ -518,8 +606,8 @@ async function incPushUpserts(upserts, state, pw) {
     for (let i = 0; i < upserts.length; i += INC_PUSH_BATCH) {
         const batch = upserts.slice(i, i + INC_PUSH_BATCH);
         const body = batch.map(({ item, ts }) => ({
-            id: item.id, kind: item.kind, owner: item.owner,
-            enc: incEnc(item.payload, pw), ts: (typeof ts === 'number' && ts > 0) ? ts : incTsOf(item), deleted: false
+            id: item.id, kind: item.kind, owner: '',
+            enc: incEncRow(item, pw), ts: (typeof ts === 'number' && ts > 0) ? ts : incTsOf(item), deleted: false
         }));
         const r = await sheetCall({}, { action: 'push', rows: body });
         if (r.tooLarge && r.tooLarge.length) throw new Error(`${r.tooLarge.length} 条记录过大，无法同步`);
@@ -716,6 +804,7 @@ async function incSync(manual = false, forcePush = false) {
         incPersistLocal(s.state, s.changed > 0 || s.pushed > 0 || s.deleted > 0);
         clearUnsavedFlag();
         incEnsureBackup();
+        setTimeout(() => { incMigrateOwnerColumn(); }, 1500);
         _barError = null;
         _barBusy = null;
         if (typeof syncLineOk === 'function') syncLineOk();

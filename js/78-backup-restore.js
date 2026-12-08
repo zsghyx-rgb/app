@@ -507,8 +507,8 @@ async function restoreFromBackup(fileName, dateStr) {
         const rows = [];
         incCollectLocal(backup).forEach(item => {
             rows.push({
-                id: item.id, kind: item.kind, owner: item.owner,
-                enc: incEnc(item.payload), ts: incTsOf(item)
+                id: item.id, kind: item.kind, owner: '',
+                enc: incEncRow(item), ts: incTsOf(item)
             });
         });
         const r = await sheetCall({}, { action: 'restoreAll', rows });

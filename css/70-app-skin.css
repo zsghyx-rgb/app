@@ -411,6 +411,10 @@ a { color: var(--app-link, var(--app-primary)); }
     min-width: 0;
 }
 
+/* 标题行：只有备注（没有备注时是分类）文字可以左右滑动看全文；
+   “已更新”徽章、标签、附件图标固定显示在备注右边，不会被长备注挤出去。
+   备注不够长时不滚动；太长时右侧 16px 渐隐提示后面还有，::after 留出等宽空位，滑到头时最后一个字不会被渐隐盖住。
+   上下滑动仍然交给页面滚动（备注只横向滚动）。 */
 .tx-row-cat {
     display: flex;
     align-items: center;
@@ -421,8 +425,21 @@ a { color: var(--app-link, var(--app-primary)); }
     color: var(--app-text);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
+.tx-row-cat > * { flex: 0 0 auto; }
+.tx-row-cat > .tx-cat-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+}
+.tx-row-cat > .tx-cat-name::-webkit-scrollbar { display: none; }
+.tx-row-cat > .tx-cat-name::after { content: ''; display: inline-block; width: 16px; }
 
 .tx-row-cat .tx-tag {
     color: var(--app-muted);

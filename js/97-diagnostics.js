@@ -214,8 +214,8 @@ async function jibiOverwriteCloud() {
         const rows = [];
         incCollectLocal(inMemoryLoadedData).forEach(item => {
             rows.push({
-                id: item.id, kind: item.kind, owner: item.owner,
-                enc: incEnc(item.payload), ts: incTsOf(item)
+                id: item.id, kind: item.kind, owner: '',
+                enc: incEncRow(item), ts: incTsOf(item)
             });
         });
         const r = await sheetCall({}, { action: 'restoreAll', rows });
@@ -268,7 +268,7 @@ async function jibiRecoverCloudDeleted() {
         if (!INC_KIND_LIST[row.kind]) return;            // 只处理账户/交易/计划
         if (local.has(String(row.id))) return;           // 本机已有，不用恢复
         let rec = null;
-        try { rec = incDec(row.enc, userPassword); } catch (_) { failed++; return; }
+        try { rec = incDecRow(row, userPassword); } catch (_) { failed++; return; }
         if (!rec) return;
         if (users.indexOf(row.owner) < 0) { skipped.push({ row, rec }); return; }
         cand.push({ row, rec });

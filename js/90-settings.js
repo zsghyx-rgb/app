@@ -111,7 +111,7 @@ function changeDataPassword() {
             const decrypted = [];
             firstRows.forEach(row => {
                 try {
-                    const rec = incDec(row.enc, oldPwd);
+                    const rec = incDecRow(row, oldPwd);   // 信封里的归属会写回 row.owner
                     cloudRec.set(String(row.id), rec);
                     if (!row.deleted) decrypted.push({ row, rec });
                 } catch (_) {
@@ -148,12 +148,12 @@ function changeDataPassword() {
                     const rec = cloudRec.get(id);
                     if (rec == null) return;                       // 旧密码就解不开：没有明文可重写
                     if (row.deleted) {                             // 墓碑行：只换密文
-                        rekeyRows.push({ id, enc: incEnc(rec, pw) });
+                        rekeyRows.push({ id, enc: incEncRow({ owner: row.owner, payload: rec }, pw) });
                         return;
                     }
                     if (local.has(id)) return;                     // 本机记录已经 push 过了
-                    if (row.kind !== 'acc' && row.kind !== 'txn' && row.kind !== 'plan') return;
-                    rekeyRows.push({ id, enc: incEnc(rec, pw) });
+                    if (row.kind !== 'acc' && row.kind !== 'txn' && row.kind !== 'plan' && row.kind !== 'order') return;   // order：迁移前留在云端的旧顺序行也要换密
+                    rekeyRows.push({ id, enc: incEncRow({ owner: row.owner, payload: rec }, pw) });
                     cloudOnly.push({
                         item: { id, kind: row.kind, owner: row.owner, payload: rec },
                         sig: incSig(rec), ts: Math.max(forceTs || 0, Number(row.ts) || 0)

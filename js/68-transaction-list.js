@@ -152,7 +152,7 @@ function _buildTransactionCard(t, accMap, batchEditMode, batchSelectedIds, isOrp
             ${batchEditMode && isBatchable ? `<input type="checkbox" class="form-check-input batch-edit-checkbox" ${batchSelectedIds.has(t.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleBatchSelect(${t.id})">` : ''}
             <span class="tx-row-icon" style="--cat-color:${iconColor}"><i class="bi ${iconClass}"></i></span>
             <div class="tx-row-main">
-                <div class="tx-row-cat"><span class="tx-cat-name">${_escHtml(titleText)}</span>${badge}${tagHtml}${attachHtml}</div>
+                <div class="tx-row-cat"><span class="tx-cat-name" title="${_escHtml(titleText)}">${_escHtml(titleText)}</span>${badge}${tagHtml}${attachHtml}</div>
                 <div class="tx-row-sub">${noteText ? `${_escHtml(catDisplay)}<span class="tx-dot">·</span>` : ''}${_escHtml(subText)}</div>
             </div>
             <div class="tx-row-amt ${amountClass} ${hidden}">${amountText}</div>
